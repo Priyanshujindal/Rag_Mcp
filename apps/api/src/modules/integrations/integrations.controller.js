@@ -373,17 +373,57 @@ export class IntegrationsController {
       const connector = getConnector(connection.integrationId);
       const catalog = getIntegrationById(connection.integrationId);
 
-      // Refresh if token is expired
-      if (connection.tokenExpiresAt && connection.tokenExpiresAt.getTime() <= Date.now()) {
-        const refreshToken = connection.getRefreshToken();
-        if (refreshToken) {
-          const refreshed = await connector.refreshToken(refreshToken);
-          connection.setTokens({
-            accessToken: refreshed.accessToken,
-            refreshToken: refreshed.refreshToken,
-            expiresAt: refreshed.expiresAt,
-          });
-          await connection.save();
+      if (!connection.metadata?.isDemo) {
+        let accessToken = "";
+        try {
+          accessToken = connection.getAccessToken();
+        } catch {
+          connection.status = "error";
+          connection.lastError = "Stored credentials could not be decrypted.";
+          await connection.save().catch(() => {});
+          throw AppError.badRequest(
+            "Stored credentials could not be decrypted. Please disconnect and reconnect your account."
+          );
+        }
+
+        const isExpired =
+          connection.tokenExpiresAt && connection.tokenExpiresAt.getTime() <= Date.now();
+
+        if (isExpired || !accessToken) {
+          let refreshToken = "";
+          try {
+            refreshToken = connection.getRefreshToken();
+          } catch {
+            refreshToken = "";
+          }
+
+          if (!refreshToken) {
+            connection.status = "expired";
+            connection.lastError = "Access token expired and no refresh token is available.";
+            await connection.save().catch(() => {});
+            throw AppError.badRequest(
+              "Access token expired. Please disconnect and reconnect your account."
+            );
+          }
+
+          try {
+            const refreshed = await connector.refreshToken(refreshToken);
+            connection.setTokens({
+              accessToken: refreshed.accessToken,
+              refreshToken: refreshed.refreshToken,
+              expiresAt: refreshed.expiresAt,
+            });
+            connection.status = "connected";
+            connection.lastError = null;
+            await connection.save();
+          } catch (refreshErr) {
+            connection.status = "expired";
+            connection.lastError = refreshErr.message;
+            await connection.save().catch(() => {});
+            throw AppError.badRequest(
+              "OAuth token expired or revoked. Please disconnect and reconnect your account."
+            );
+          }
         }
       }
 
