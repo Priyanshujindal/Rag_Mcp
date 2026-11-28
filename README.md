@@ -129,7 +129,7 @@ cd services/ai-service
 # Windows:
 .venv\Scripts\activate
 # Linux/macOS:
-# source .venv/bin/activatee
+# source .venv/bin/activate
 
 uvicorn app.main:app --port 8001 --reload
 # Running on http://localhost:8001

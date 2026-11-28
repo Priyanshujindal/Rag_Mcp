@@ -23,6 +23,7 @@ eggs/
 lib/
 lib64/
 !apps/web/src/lib/
+!apps/api/src/lib/
 parts/
 sdist/
 var/
