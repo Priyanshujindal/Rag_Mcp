@@ -18,10 +18,10 @@ def test_config_loads_defaults():
     assert settings.EMBEDDING_DIMENSIONS == 384
     assert settings.HYBRID_STRATEGY == "auto"
     assert settings.RERANKER == "none"
-    assert settings.CRAWL_MAX_PAGES == 50
-    assert settings.CRAWL_MAX_DEPTH == 3
+    assert settings.CRAWL_MAX_PAGES == 25
+    assert settings.CRAWL_MAX_DEPTH == 2
     assert settings.MAX_FILE_MB == 10
-    assert settings.MAX_CHUNKS_PER_WORKSPACE == 5000
+    assert settings.MAX_CHUNKS_PER_WORKSPACE == 500000
     assert settings.ESTIMATED_DB_CAPACITY_MB == 512
 
 

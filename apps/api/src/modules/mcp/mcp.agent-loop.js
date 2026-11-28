@@ -45,6 +45,7 @@ export async function runAgentToolLoop({
 
   for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
     let plannedToolCalls = [];
+    let llmPlannedOk = false;
 
     if (geminiKey && (model?.includes("gemini") || !groqKey)) {
       try {
@@ -56,10 +57,13 @@ export async function runAgentToolLoop({
           tools: enabledTools,
           previousResults: toolResults,
         });
+        llmPlannedOk = true;
       } catch (err) {
         logger.warn({ err: err.message }, "Gemini function-call planning failed, trying fallback");
       }
-    } else if (groqKey || openRouterKey) {
+    }
+
+    if (!llmPlannedOk && (groqKey || openRouterKey)) {
       try {
         plannedToolCalls = await planWithOpenAICompatible({
           apiKey: groqKey || openRouterKey,
@@ -70,13 +74,14 @@ export async function runAgentToolLoop({
           tools: enabledTools,
           previousResults: toolResults,
         });
+        llmPlannedOk = true;
       } catch (err) {
         logger.warn({ err: err.message }, "OpenAI-compatible function-call planning failed");
       }
     }
 
-    // Heuristic schema-matcher fallback if LLM returned no tool calls on iteration 0
-    if (iteration === 0 && (!plannedToolCalls || plannedToolCalls.length === 0)) {
+    // Only use heuristic fallback if all LLM planners were unavailable or errored
+    if (iteration === 0 && !llmPlannedOk) {
       plannedToolCalls = heuristicToolMatch(message, enabledTools);
     }
 
@@ -262,7 +267,12 @@ async function planWithGemini({ apiKey, model, message, history, tools, previous
     parts: [{ text: currentMsg }],
   });
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const geminiModel =
+    model === "gemini-2.5-flash" || model === "gemini-2.5-pro" || model === "gemini-2.0-flash"
+      ? model
+      : "gemini-2.5-flash";
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`;
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -270,6 +280,13 @@ async function planWithGemini({ apiKey, model, message, history, tools, previous
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
+      systemInstruction: {
+        parts: [
+          {
+            text: "You are an AI assistant with access to MCP tools. Choose the tool whose name, server, and description best match the user's request. Only call SQL tools for actual database/SQL queries.",
+          },
+        ],
+      },
       contents,
       tools: geminiTools,
       toolConfig: {
@@ -283,7 +300,7 @@ async function planWithGemini({ apiKey, model, message, history, tools, previous
   if (!res.ok) {
     const errText = await res.text();
     logger.warn({ status: res.status, errText: errText.slice(0, 200) }, "Gemini function call planning API error");
-    return [];
+    throw new Error(`Gemini planning HTTP ${res.status}`);
   }
 
   const data = await res.json();
@@ -342,7 +359,7 @@ async function planWithOpenAICompatible({ apiKey, baseUrl, model, message, histo
   });
 
   if (!res.ok) {
-    return [];
+    throw new Error(`OpenAI-compatible planning HTTP ${res.status}`);
   }
 
   const data = await res.json();
@@ -355,66 +372,128 @@ async function planWithOpenAICompatible({ apiKey, baseUrl, model, message, histo
   }));
 }
 
+const STOPWORDS = new Set([
+  "the", "a", "an", "and", "or", "for", "from", "with", "that", "this", "into",
+  "your", "our", "current", "returns", "return", "get", "use", "using", "via",
+  "please", "can", "you", "me", "my", "to", "of", "in", "on", "at", "is", "it",
+]);
+
+function tokenizeKeywords(text) {
+  return (text || "")
+    .toLowerCase()
+    .replace(/[_:/-]+/g, " ")
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !STOPWORDS.has(w));
+}
+
+function buildDefaultArgsForTool(tool, message) {
+  const props = tool.inputSchema?.properties || {};
+  const required = tool.inputSchema?.required || [];
+  const args = {};
+  const firstStringKey =
+    required.find((k) => props[k]?.type === "string") ||
+    Object.keys(props).find((k) => props[k]?.type === "string");
+  if (firstStringKey) {
+    args[firstStringKey] = message;
+  }
+  return args;
+}
+
+function isActualSqlRequest(message) {
+  const trimmed = (message || "").trim();
+  const q = trimmed.toLowerCase();
+  if (/^(explain|what is|how does|teach|define|difference between)\b/i.test(trimmed)) {
+    return false;
+  }
+  const selectFromMatch = trimmed.match(/^\s*select\s+([\s\S]+?)\s+from\s+([a-z_][a-z0-9_]*)/i);
+  const hasSqlProjection = Boolean(
+    selectFromMatch && /(\*|,|\bcount\s*\(|\bsum\s*\(|\bavg\s*\(|\bdistinct\b|^[a-z_][a-z0-9_]*$)/i.test(selectFromMatch[1].trim())
+  );
+  const hasSqlClauses =
+    /\bselect\b[\s\S]+\bfrom\b/i.test(trimmed) &&
+    /(;\s*$|\b(where|limit|order\s+by|group\s+by|join|orders|customers)\b)/i.test(q);
+  const explicitSqlDb = /\b(run|execute|query)\s+(a\s+)?sql\b|\b(orders|customers)\s+table\b/i.test(q);
+  return hasSqlProjection || hasSqlClauses || explicitSqlDb;
+}
+
 /**
- * Heuristic fallback matching query keywords against tool names and parameter descriptions.
+ * Heuristic fallback (used only when LLM planners are unavailable/errored).
+ * Scores all tools uniformly instead of letting SQL hijack English "select ... from ...".
  */
-function heuristicToolMatch(message, tools) {
-  const q = message.toLowerCase();
-  const planned = [];
+export function heuristicToolMatch(message, tools) {
+  const q = (message || "").toLowerCase();
+  const trimmed = (message || "").trim();
+  const isConceptualQuestion = /^(what is|explain|how does|how do|why does|define)\b/i.test(trimmed);
+  const queryTokens = new Set(tokenizeKeywords(message));
+
+  let bestTool = null;
+  let bestArgs = {};
+  let bestScore = 0;
 
   for (const t of tools) {
-    const tName = t.name.toLowerCase();
+    const tName = (t.name || "").toLowerCase();
     const tOrig = (t.originalName || "").toLowerCase();
+    const serverName = (t.serverName || "").toLowerCase();
+    let score = 0;
+    let candidateArgs = null;
 
-    // SQL query
-    if ((tOrig === "execute_readonly_sql" || tName.includes("sql")) && (q.includes("select ") || q.includes("from ") || q.includes("sql"))) {
+    // 1. SQL tool: strict check so English "select X from Y" does not trigger SQL
+    if (tOrig === "execute_readonly_sql" || tName === "execute_readonly_sql") {
+      if (!isActualSqlRequest(message)) {
+        continue;
+      }
       const sqlMatch = message.match(/select[\s\S]*?(?:;|$)/i);
-      planned.push({
-        name: t.name,
-        args: { query: sqlMatch ? sqlMatch[0].trim() : "SELECT * FROM orders LIMIT 5;" },
-      });
-      break;
-    }
-
-    // Calculator / Math
-    if (
-      (tOrig === "calculate_metrics" || tName.includes("calc") || tName.includes("add") || tOrig === "add") &&
-      (q.includes("calculate") || q.includes("add ") || q.match(/\b\d+\s*[\+\-\*\/]\s*\d+\b/))
+      score = 12;
+      candidateArgs = { query: sqlMatch ? sqlMatch[0].trim() : "SELECT * FROM orders LIMIT 5;" };
+    } else if (
+      (tOrig === "calculate_metrics" || tName.includes("calc") || tName === "add" || tOrig === "add") &&
+      (q.includes("calculate") || /\b\d+\s*[\+\-\*\/]\s*\d+\b/.test(q))
     ) {
       const mathMatch = message.match(/\d[\d\.\(\)\+\-\*\/\s\%\,]*\d|\d+/);
       const nums = message.match(/\d+/g);
-      const args = t.inputSchema?.properties?.a
+      score = 8;
+      candidateArgs = t.inputSchema?.properties?.a
         ? { a: nums?.[0] ? Number(nums[0]) : 0, b: nums?.[1] ? Number(nums[1]) : 0 }
         : { expression: mathMatch ? mathMatch[0].replace(/,/g, "").trim() : "100 + 200" };
+    } else {
+      // 2. Unified scoring across all Custom MCP, Connected App, and Builtin tools
+      const explicitToolMention =
+        (tName && (q.includes(tName) || q.includes(tName.replace(/_/g, " ")))) ||
+        (tOrig && (q.includes(tOrig) || q.includes(tOrig.replace(/_/g, " "))));
+      const explicitServerMention =
+        Boolean(serverName && serverName !== "builtin system tools" && q.includes(serverName));
 
-      planned.push({
-        name: t.name,
-        args,
-      });
-      continue;
+      if (explicitToolMention) score += 10;
+      if (explicitServerMention) score += 6;
+
+      // Do not trigger generic tools on conceptual questions unless tool/server was explicitly named
+      if (isConceptualQuestion && !explicitToolMention && !explicitServerMention) {
+        continue;
+      }
+
+      const toolTokens = new Set([
+        ...tokenizeKeywords(t.name),
+        ...tokenizeKeywords(t.originalName),
+        ...tokenizeKeywords(t.description),
+        ...(serverName !== "builtin system tools" ? tokenizeKeywords(t.serverName) : []),
+      ]);
+      for (const tok of queryTokens) {
+        if (toolTokens.has(tok)) score += 2;
+      }
     }
 
-    // Web Search
-    if ((tOrig === "web_search_mcp" || tName.includes("web_search") || tName.includes("search_web")) && (q.includes("search web") || q.includes("search online") || q.includes("google search"))) {
-      const cleanQ = message.replace(/(?:search|look up)\s+(?:the\s+)?(?:web|online)\s+(?:for\s+)?/i, "").trim();
-      planned.push({
-        name: t.name,
-        args: { query: cleanQ || message.trim() },
-      });
-      continue;
-    }
-
-    // File inspection
-    if ((tOrig === "read_file_snippet" || tName.includes("read_file")) && (q.includes("read file") || q.includes("package.json") || q.includes("readme"))) {
-      planned.push({
-        name: t.name,
-        args: { path: q.includes("package.json") ? "package.json" : "README.md", maxLines: 50 },
-      });
-      continue;
+    if (score > bestScore) {
+      bestScore = score;
+      bestTool = t;
+      bestArgs = candidateArgs || buildDefaultArgsForTool(t, message);
     }
   }
 
-  return planned;
+  if (bestTool && bestScore >= 4) {
+    return [{ name: bestTool.name, args: bestArgs }];
+  }
+
+  return [];
 }
 
 function safeParseJson(str) {
