@@ -1,5 +1,14 @@
 import pytest
 from app.core.cag_cache import CAGCache
+from app.core.config import reset_settings
+
+
+@pytest.fixture(autouse=True)
+def enable_cag_for_tests(monkeypatch):
+    monkeypatch.setenv("CAG_ENABLED", "true")
+    reset_settings()
+    yield
+    reset_settings()
 
 
 @pytest.mark.asyncio

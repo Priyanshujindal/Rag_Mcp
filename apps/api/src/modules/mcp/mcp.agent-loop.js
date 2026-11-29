@@ -80,8 +80,8 @@ export async function runAgentToolLoop({
       }
     }
 
-    // Only use heuristic fallback if all LLM planners were unavailable or errored
-    if (iteration === 0 && !llmPlannedOk) {
+    // Fallback to heuristic tool matching if LLM planners errored OR returned empty for a clear tool request
+    if (iteration === 0 && (!llmPlannedOk || !plannedToolCalls || plannedToolCalls.length === 0)) {
       plannedToolCalls = heuristicToolMatch(message, enabledTools);
     }
 
@@ -104,7 +104,7 @@ export async function runAgentToolLoop({
           (typeof toolName === "string" && t.id?.endsWith(`:${toolName}`))
       );
 
-      if (!matched || !matched.enabled || matched.permission === "deny") {
+      if (!matched || matched.enabled === false || matched.permission === "deny") {
         logger.warn({ toolName }, "Planned tool call skipped: tool is not enabled or does not exist");
         continue;
       }
@@ -383,6 +383,7 @@ function tokenizeKeywords(text) {
     .toLowerCase()
     .replace(/[_:/-]+/g, " ")
     .split(/[^a-z0-9]+/)
+    .map((w) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w))
     .filter((w) => w.length >= 3 && !STOPWORDS.has(w));
 }
 
@@ -479,6 +480,16 @@ export function heuristicToolMatch(message, tools) {
       ]);
       for (const tok of queryTokens) {
         if (toolTokens.has(tok)) score += 2;
+      }
+
+      // Boost Gmail / email action phrases like "list the latest email" or "check my inbox"
+      if (
+        (tName.includes("gmail") || serverName === "gmail") &&
+        (tName.includes("search") || tName.includes("list")) &&
+        /\b(email|emails|inbox|mail|gmail)\b/i.test(q) &&
+        /\b(list|latest|recent|last|find|search|check|show|get|unread)\b/i.test(q)
+      ) {
+        score += 4;
       }
     }
 

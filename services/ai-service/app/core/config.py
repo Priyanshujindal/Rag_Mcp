@@ -73,7 +73,7 @@ class Settings(BaseSettings):
 
     # Redis & CAG (Cache-Augmented Generation)
     REDIS_URL: str = Field(default="", description="Optional Redis URL for distributed CAG caching")
-    CAG_ENABLED: bool = Field(default=True, description="Enable Cache-Augmented Generation (CAG)")
+    CAG_ENABLED: bool = Field(default=False, description="Enable Cache-Augmented Generation (CAG)")
     CAG_RETRIEVAL_TTL_SECONDS: int = Field(default=900, ge=10, description="TTL for cached retrieval results")
     CAG_RESPONSE_TTL_SECONDS: int = Field(default=1800, ge=10, description="TTL for cached CAG chat answers")
 

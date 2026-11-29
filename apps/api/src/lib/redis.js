@@ -26,7 +26,8 @@ export async function initRedis() {
   if (initAttempted) return redisClient;
   initAttempted = true;
 
-  if (config.NODE_ENV === "test" || !config.REDIS_URL) {
+  // Redis is disabled unless explicitly enabled via REDIS_ENABLED=true
+  if (process.env.REDIS_ENABLED !== "true" || config.NODE_ENV === "test" || !config.REDIS_URL) {
     return null;
   }
 

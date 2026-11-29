@@ -25,6 +25,13 @@ describe("MCP heuristicToolMatch", () => {
       inputSchema: { type: "object", properties: { message: { type: "string" } }, required: ["message"] },
     },
     {
+      name: "gmail_search_emails",
+      originalName: "search_emails",
+      serverName: "Gmail",
+      description: "[Gmail] Search emails in the connected Gmail inbox.",
+      inputSchema: { type: "object", properties: { query: { type: "string" } } },
+    },
+    {
       name: "get_server_time",
       originalName: "get_server_time",
       serverName: "Demo Echo MCP",
@@ -48,6 +55,12 @@ describe("MCP heuristicToolMatch", () => {
   it("returns no tool for conceptual questions like 'explain select from in SQL'", () => {
     const planned = heuristicToolMatch("explain select from in SQL", tools);
     expect(planned).toHaveLength(0);
+  });
+
+  it("matches gmail_search_emails when user asks to list the latest email", () => {
+    const planned = heuristicToolMatch("list the latest email", tools);
+    expect(planned).toHaveLength(1);
+    expect(planned[0].name).toBe("gmail_search_emails");
   });
 
   it("matches execute_readonly_sql for actual SQL queries", () => {

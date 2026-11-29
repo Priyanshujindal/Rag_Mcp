@@ -387,7 +387,7 @@ export class IntegrationsController {
         }
 
         const isExpired =
-          connection.tokenExpiresAt && connection.tokenExpiresAt.getTime() <= Date.now();
+          connection.tokenExpiresAt && connection.tokenExpiresAt.getTime() <= Date.now() + 5 * 60 * 1000;
 
         if (isExpired || !accessToken) {
           let refreshToken = "";

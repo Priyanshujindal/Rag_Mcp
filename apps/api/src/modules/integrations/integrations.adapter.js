@@ -53,6 +53,8 @@ export class IntegrationsAdapter {
             integrationId: conn.integrationId,
             connectionId: conn._id.toString(),
             inputSchema: tool.inputSchema,
+            enabled: true,
+            permission: userSetting?.permission || (requiresApproval ? "always_ask" : "auto"),
             requiresApproval,
             isAppIntegration: true,
             accountEmail: conn.accountEmail,
@@ -112,8 +114,8 @@ export class IntegrationsAdapter {
       const catalog = getIntegrationById(integrationId);
       if (catalog) serverName = catalog.name;
 
-      // Check token expiration and refresh if necessary
-      if (connection.tokenExpiresAt && connection.tokenExpiresAt.getTime() <= Date.now()) {
+      // Check token expiration (with 5-minute proactive buffer) and refresh if necessary
+      if (connection.tokenExpiresAt && connection.tokenExpiresAt.getTime() <= Date.now() + 5 * 60 * 1000) {
         const refreshToken = connection.getRefreshToken();
         if (refreshToken) {
           try {
