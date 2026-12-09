@@ -9,10 +9,11 @@ if "HF_HUB_OFFLINE" not in os.environ and "HF_TOKEN" not in os.environ:
     os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 
 
-# Locate repo root by walking up from this file: services/ai-service/app/core/config.py -> repo root is 4 levels up
-REPO_ROOT = Path(__file__).resolve().parents[4]
+# Locate repo root if running inside the monorepo, otherwise fall back to service root
+_resolved_parents = Path(__file__).resolve().parents
+REPO_ROOT = _resolved_parents[4] if len(_resolved_parents) > 4 else _resolved_parents[min(2, len(_resolved_parents) - 1)]
 ENV_FILE_PATH = REPO_ROOT / ".env"
-SERVICE_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+SERVICE_ENV_PATH = (_resolved_parents[2] if len(_resolved_parents) > 2 else _resolved_parents[-1]) / ".env"
 
 _env_files = [str(f) for f in (ENV_FILE_PATH, SERVICE_ENV_PATH) if f.exists()]
 
