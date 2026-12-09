@@ -91,3 +91,48 @@ jobs:
           MONGODB_TEST_DB_NAME: Rag_Mcp_test
           INTERNAL_API_KEY: 0123456789abcdef0123456789abcdef
         run: pytest services/ai-service/tests
+
+  deploy-hf-space:
+    name: Deploy AI Service to Hugging Face
+    needs: [python-test]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Sync ai-service to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_TOKEN secret is not configured in GitHub repository settings; skipping Hugging Face deploy."
+            exit 0
+          fi
+
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+          git clone "https://Priyanshu2006:${HF_TOKEN}@huggingface.co/spaces/Priyanshu2006/rag-mcp-ai-service" hf-space
+
+          rsync -av --delete \
+            --exclude='.git' \
+            --exclude='.gitattributes' \
+            --exclude='README.md' \
+            --exclude='requirements.txt' \
+            --exclude='Dockerfile' \
+            --exclude='.env' \
+            --exclude='.venv' \
+            --exclude='__pycache__' \
+            --exclude='.pytest_cache' \
+            --exclude='evals' \
+            services/ai-service/ hf-space/
+
+          cd hf-space
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Hugging Face Space is already up to date."
+          else
+            git commit -m "Sync ai-service from GitHub (${GITHUB_SHA::7})"
+            git push origin main
+          fi
