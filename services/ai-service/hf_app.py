@@ -1,3 +1,4 @@
+import asyncio
 import os
 import gradio as gr  # type: ignore[import-not-found]
 import spaces  # type: ignore[import-not-found]
@@ -22,10 +23,10 @@ from fastapi.exceptions import RequestValidationError
 
 @spaces.GPU
 def embed_preview(text: str) -> str:
-    from app.rag.embeddings import get_embedding_service
+    from app.rag.embeddings import get_embedding_provider
 
-    svc = get_embedding_service()
-    vec = svc.embed_query(text or "hello")
+    provider = get_embedding_provider()
+    vec = asyncio.run(provider.embed_query(text or "hello"))
     return f"Generated {len(vec)}-dim embedding"
 
 
