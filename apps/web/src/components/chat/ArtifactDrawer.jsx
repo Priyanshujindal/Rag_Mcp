@@ -15,8 +15,10 @@ import {
   Table as TableIcon,
   Presentation,
   Loader2,
+  RotateCw,
 } from "lucide-react";
 import { getAccessToken, getActiveWorkspaceId } from "@/lib/api/client";
+import { buildCodePreviewSrcDoc } from "@/lib/utils/code-runner";
 import "./artifact-card.css";
 
 export function ArtifactDrawer({ artifact, onClose }) {
@@ -26,6 +28,7 @@ export function ArtifactDrawer({ artifact, onClose }) {
   const [tableFilter, setTableFilter] = useState("");
   const [pdfBlobUrl, setPdfBlobUrl] = useState(null);
   const [loadingPdf, setLoadingPdf] = useState(false);
+  const [runCount, setRunCount] = useState(0);
 
   const fileType = (artifact?.fileType || artifact?.language || "").toLowerCase();
   const previewData = artifact?.previewData || {};
@@ -131,19 +134,10 @@ export function ArtifactDrawer({ artifact, onClose }) {
     }
   };
 
-  // Render HTML / SVG code
+  // Render HTML / SVG / React / JS / Python live runner
   const srcDocContent = useMemo(() => {
     if (!artifact?.code) return "";
-    const raw = artifact.code.trim();
-    const isSvg = artifact.language === "svg" || raw.startsWith("<svg");
-
-    if (isSvg) {
-      return `<!DOCTYPE html><html><body style="margin:0;padding:24px;display:flex;align-items:center;justify-content:center;background:#0f172a;min-height:100vh;">${raw}</body></html>`;
-    }
-    if (raw.toLowerCase().includes("<html") || raw.toLowerCase().includes("<!doctype")) {
-      return raw;
-    }
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><script src="https://cdn.tailwindcss.com"></script><script src="https://cdn.jsdelivr.net/npm/chart.js"></script><body style="margin:0;padding:20px;font-family:sans-serif;background:#090d16;color:#f1f5f9;">${raw}</body></html>`;
+    return buildCodePreviewSrcDoc(artifact.code, artifact.language || artifact.type || "html");
   }, [artifact]);
 
   if (!artifact) return null;
@@ -194,6 +188,16 @@ export function ArtifactDrawer({ artifact, onClose }) {
         </div>
 
         <div className="artifact-header-actions">
+          {artifact?.code && (
+            <button
+              type="button"
+              className="artifact-action-btn"
+              onClick={() => setRunCount((c) => c + 1)}
+              title="Re-run code preview"
+            >
+              <RotateCw size={14} />
+            </button>
+          )}
           {rawCode && (
             <button
               type="button"
@@ -378,6 +382,7 @@ export function ArtifactDrawer({ artifact, onClose }) {
           ) : // 5. HTML / SVG preview
           artifact.code ? (
             <iframe
+              key={`${artifact.runNonce || ""}-${runCount}`}
               className="artifact-preview-iframe"
               title="Interactive Preview"
               srcDoc={srcDocContent}

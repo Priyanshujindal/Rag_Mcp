@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { Check, Copy, Eye } from "lucide-react";
+import { Check, Copy, Eye, Play } from "lucide-react";
+import { getRunnableKind } from "@/lib/utils/code-runner";
 
 /**
- * Component for displaying syntax-highlighted or formatted code with copy & artifact preview.
+ * Component for displaying syntax-highlighted or formatted code with copy, run & live preview.
  * @param {object} props
  * @param {string} props.code - The code string to display
  * @param {string} [props.language] - Programming language identifier
@@ -10,18 +11,8 @@ import { Check, Copy, Eye } from "lucide-react";
 export function CodeBlock({ code, language = "javascript" }) {
   const [copied, setCopied] = useState(false);
 
-  const cleanLang = (language || "").toLowerCase().trim();
-  const isPreviewable =
-    cleanLang === "html" ||
-    cleanLang === "svg" ||
-    cleanLang === "xml" ||
-    (code && (
-      code.includes("<svg") ||
-      code.includes("<!DOCTYPE html>") ||
-      code.includes("<html") ||
-      code.includes("<canvas") ||
-      code.includes("new Chart(")
-    ));
+  const runnableKind = getRunnableKind(language, code);
+  const isRunnable = runnableKind === "javascript" || runnableKind === "react" || runnableKind === "python";
 
   const handleCopy = () => {
     navigator.clipboard.writeText(code);
@@ -30,14 +21,22 @@ export function CodeBlock({ code, language = "javascript" }) {
   };
 
   const handlePreview = () => {
-    const isSvg = cleanLang === "svg" || code.trim().startsWith("<svg");
+    const titles = {
+      svg: "SVG Graphic Preview",
+      html: "Live HTML Preview",
+      react: "Live React Preview",
+      javascript: "Live JavaScript Runner",
+      python: "Live Python Runner",
+    };
+
     window.dispatchEvent(
       new CustomEvent("rag:open-artifact", {
         detail: {
-          title: isSvg ? "SVG Graphic Preview" : "Interactive Artifact",
+          title: titles[runnableKind] || "Interactive Preview",
           code,
-          language: isSvg ? "svg" : "html",
-          type: isSvg ? "svg" : "html",
+          language: language || runnableKind || "html",
+          type: runnableKind || "html",
+          runNonce: Date.now(),
         },
       })
     );
@@ -48,21 +47,21 @@ export function CodeBlock({ code, language = "javascript" }) {
       <div className="bot-detail-card-header">
         <span className="api-key-code">{language}</span>
         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-          {isPreviewable && (
+          {runnableKind && (
             <button
               type="button"
               className="btn btn-ghost btn-sm btn-with-icon chat-artifact-btn"
               onClick={handlePreview}
-              title="Preview interactive artifact"
-              aria-label="Preview interactive artifact"
+              title={isRunnable ? "Run and preview code" : "Preview interactive output"}
+              aria-label={isRunnable ? "Run and preview code" : "Preview interactive output"}
               style={{
                 color: "var(--accent, #10a37f)",
                 fontWeight: 500,
                 fontSize: "12px",
               }}
             >
-              <Eye size={12} />
-              <span>Preview</span>
+              {isRunnable ? <Play size={12} /> : <Eye size={12} />}
+              <span>{isRunnable ? "Run & Preview" : "Preview"}</span>
             </button>
           )}
           <button
@@ -82,4 +81,3 @@ export function CodeBlock({ code, language = "javascript" }) {
     </div>
   );
 }
-

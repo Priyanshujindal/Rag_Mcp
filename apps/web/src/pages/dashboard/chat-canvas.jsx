@@ -7,6 +7,7 @@ import { MessageList } from "@/components/chat/MessageList";
 import { Composer } from "@/components/chat/Composer";
 import { ArtifactDrawer } from "@/components/chat/ArtifactDrawer";
 import { DocumentInspectorModal } from "@/components/chat/DocumentInspectorModal";
+import { extractPrimaryRunnableBlock, isCodePreviewRequest } from "@/lib/utils/code-runner";
 import "./chat-canvas.css";
 
 export default function ChatCanvas() {
@@ -144,6 +145,7 @@ export default function ChatCanvas() {
   const { user } = useAuth();
   const [activeArtifact, setActiveArtifact] = useState(null);
   const [inspectingDoc, setInspectingDoc] = useState(null);
+  const wasTypingRef = React.useRef(false);
 
   // Listen for artifact preview requests from any CodeBlock or chat stream
   useEffect(() => {
@@ -155,6 +157,28 @@ export default function ChatCanvas() {
     window.addEventListener("rag:open-artifact", handleOpenArtifact);
     return () => window.removeEventListener("rag:open-artifact", handleOpenArtifact);
   }, []);
+
+  // Auto-open live runner preview when the user explicitly asked to preview/run code
+  useEffect(() => {
+    if (wasTypingRef.current && !isTyping && Array.isArray(messages) && messages.length >= 2) {
+      const lastMsg = messages[messages.length - 1];
+      const prevUserMsg = [...messages].reverse().find((m) => m.role === "user");
+      if (
+        lastMsg?.role === "assistant" &&
+        prevUserMsg?.content &&
+        isCodePreviewRequest(prevUserMsg.content)
+      ) {
+        const runnable = extractPrimaryRunnableBlock(lastMsg.content || "");
+        if (runnable) {
+          setActiveArtifact({
+            ...runnable,
+            runNonce: Date.now(),
+          });
+        }
+      }
+    }
+    wasTypingRef.current = isTyping;
+  }, [isTyping, messages]);
 
   const {
     isListening,
