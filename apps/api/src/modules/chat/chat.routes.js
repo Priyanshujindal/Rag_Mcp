@@ -230,12 +230,14 @@ router.post("/", authenticate, tenantGuard, async (req, res, next) => {
     // 2. Resolve history from database if not explicitly provided
     let conversationHistory = history;
     if ((!conversationHistory || conversationHistory.length === 0) && conversation) {
-      const pastMsgs = await Message.find({
-        conversationId: conversation._id,
-        workspaceId,
-      })
-        .sort({ createdAt: 1 })
-        .limit(20);
+      const pastMsgs = (
+        await Message.find({
+          conversationId: conversation._id,
+          workspaceId,
+        })
+          .sort({ createdAt: -1 })
+          .limit(50)
+      ).reverse();
 
       conversationHistory = pastMsgs.map((m) => ({
         role: m.role.toLowerCase(),

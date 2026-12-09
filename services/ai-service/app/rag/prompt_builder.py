@@ -89,8 +89,8 @@ class PromptBuilder:
 
     def __init__(
         self,
-        max_history_tokens: int = 2000,
-        max_context_tokens: int = 4000,
+        max_history_tokens: int = 120000,
+        max_context_tokens: int = 6000,
     ):
         self.max_history_tokens = max_history_tokens
         self.max_context_tokens = max_context_tokens
