@@ -9,14 +9,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && rm -rf /var/lib/apt/lists/* \
   && curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
 
-RUN npm install -g pnpm@9
+RUN npm install -g pnpm@10
 
 WORKDIR /app
 
 # Copy workspace manifests
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
-COPY packages/mcp-servers/package.json packages/mcp-servers/package.json
 COPY packages/widget/package.json packages/widget/package.json
 
 RUN pnpm install --frozen-lockfile --filter @rag-mcp/api... --filter @rag-mcp/widget...
