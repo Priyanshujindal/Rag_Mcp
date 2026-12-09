@@ -57,6 +57,15 @@ export const chatbotsController = {
     }
   },
 
+  async getAnalytics(req, res, next) {
+    try {
+      const result = await chatbotsService.getAnalytics(req.workspaceId, req.params.id);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async chat(req, res, next) {
     try {
       const chatbot = await chatbotsService.getChatbotDocument(req.workspaceId, req.params.id);

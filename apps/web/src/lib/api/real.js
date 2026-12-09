@@ -88,6 +88,10 @@ export async function getMockChatbotById(id) {
   };
 }
 
+export async function getChatbotAnalytics(botId) {
+  return api.get(`/chatbots/${botId}/analytics`);
+}
+
 export async function getMockKnowledgeBases() {
   const [kbData, sourcesData] = await Promise.all([
     api.get("/knowledge-bases"),

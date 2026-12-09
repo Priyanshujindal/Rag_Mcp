@@ -129,6 +129,101 @@ export const chatbotsService = {
       snippet,
     };
   },
+
+  async getAnalytics(workspaceId, id) {
+    const bot = await this.getChatbotDocument(workspaceId, id);
+
+    const conversations = await Conversation.find({ chatbotId: bot._id, workspaceId })
+      .select("_id")
+      .lean();
+
+    if (conversations.length === 0) {
+      return {
+        chatbotId: bot._id.toString(),
+        totalConversations: 0,
+        totalMessages: 0,
+        assistantMessages: 0,
+        resolutionRate: null,
+        avgLatencyMs: null,
+        totalTokens: 0,
+        unresolvedInquiries: [],
+      };
+    }
+
+    const convIds = conversations.map((c) => c._id);
+    const messages = await Message.find({
+      workspaceId,
+      conversationId: { $in: convIds },
+    })
+      .sort({ createdAt: 1 })
+      .select("conversationId role content citations tokenUsage latencyMs createdAt")
+      .lean();
+
+    let assistantCount = 0;
+    let resolvedCount = 0;
+    let latencySum = 0;
+    let latencyCount = 0;
+    let totalTokens = 0;
+    const unresolvedInquiries = [];
+    const lastUserByConv = new Map();
+
+    for (const msg of messages) {
+      const cid = String(msg.conversationId);
+      if (msg.role === "USER") {
+        lastUserByConv.set(cid, msg);
+        continue;
+      }
+
+      if (msg.role === "ASSISTANT") {
+        assistantCount += 1;
+        totalTokens += Number(msg.tokenUsage?.totalTokens || 0);
+
+        if (msg.latencyMs && msg.latencyMs > 0) {
+          latencySum += msg.latencyMs;
+          latencyCount += 1;
+        }
+
+        const citations = Array.isArray(msg.citations) ? msg.citations : [];
+        const maxScore = citations.reduce((max, c) => Math.max(max, Number(c.score || 0)), 0);
+        const contentLower = (msg.content || "").toLowerCase();
+        const looksUnanswered =
+          contentLower.includes("don't have enough") ||
+          contentLower.includes("cannot find") ||
+          contentLower.includes("no relevant information") ||
+          contentLower.includes("not mentioned in the provided");
+
+        const isResolved =
+          citations.length > 0 ? maxScore >= 0.45 && !looksUnanswered : !bot.knowledgeBaseId && !looksUnanswered;
+
+        if (isResolved) {
+          resolvedCount += 1;
+        } else {
+          const pairedUser = lastUserByConv.get(cid);
+          if (pairedUser?.content) {
+            unresolvedInquiries.push({
+              question: pairedUser.content.slice(0, 240),
+              scorePercent: Math.round(maxScore * 100),
+              createdAt: pairedUser.createdAt || msg.createdAt,
+              conversationId: cid,
+            });
+          }
+        }
+      }
+    }
+
+    unresolvedInquiries.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+    return {
+      chatbotId: bot._id.toString(),
+      totalConversations: conversations.length,
+      totalMessages: messages.length,
+      assistantMessages: assistantCount,
+      resolutionRate: assistantCount > 0 ? Math.round((resolvedCount / assistantCount) * 1000) / 10 : null,
+      avgLatencyMs: latencyCount > 0 ? Math.round(latencySum / latencyCount) : null,
+      totalTokens,
+      unresolvedInquiries: unresolvedInquiries.slice(0, 10),
+    };
+  },
 };
 
 export default chatbotsService;

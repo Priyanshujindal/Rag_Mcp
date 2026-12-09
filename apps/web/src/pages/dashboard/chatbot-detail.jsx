@@ -225,7 +225,7 @@ export default function ChatbotDetailPage() {
         />
       )}
       {activeTab === "sources" && <SourcesTab linkedKb={linkedKb} />}
-      {activeTab === "analytics" && <AnalyticsTab />}
+      {activeTab === "analytics" && <AnalyticsTab bot={bot} linkedKb={linkedKb} />}
       {activeTab === "embed" && (
         <EmbedTab bot={bot} themeConfig={themeConfig} embedScript={embedScript} apiHost={apiHost} />
       )}

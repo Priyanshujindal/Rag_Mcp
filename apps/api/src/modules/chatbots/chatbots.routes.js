@@ -91,6 +91,7 @@ router.post(
 );
 router.get("/:id", validate({ params: idParamsSchema }), chatbotsController.getById);
 router.get("/:id/embed", validate({ params: idParamsSchema }), chatbotsController.getEmbed);
+router.get("/:id/analytics", validate({ params: idParamsSchema }), chatbotsController.getAnalytics);
 router.post(
   "/:id/chat",
   chatRateLimiter,

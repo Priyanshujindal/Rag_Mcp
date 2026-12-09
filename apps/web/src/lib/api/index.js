@@ -32,6 +32,7 @@ export const getMockUser = dispatch("getMockUser");
 export const getMockRecents = dispatch("getMockRecents");
 export const getMockChatbots = dispatch("getMockChatbots");
 export const getMockChatbotById = dispatch("getMockChatbotById");
+export const getChatbotAnalytics = dispatch("getChatbotAnalytics");
 export const getMockKnowledgeBases = dispatch("getMockKnowledgeBases");
 export const listSources = dispatch("listSources");
 export const getSource = dispatch("getSource");

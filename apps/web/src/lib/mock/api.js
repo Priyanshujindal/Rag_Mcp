@@ -51,6 +51,23 @@ export async function getMockChatbotById(id) {
   };
 }
 
+export async function getChatbotAnalytics(botId) {
+  await delay();
+  return {
+    chatbotId: botId,
+    totalConversations: 12,
+    totalMessages: 48,
+    assistantMessages: 24,
+    resolutionRate: 94.2,
+    avgLatencyMs: 385,
+    totalTokens: 14200,
+    unresolvedInquiries: [
+      { q: "What is your refund policy for custom enterprise agreements?", scorePercent: 42, createdAt: new Date(Date.now() - 7200_000).toISOString() },
+      { q: "Do you offer native HIPAA compliance in Canada?", scorePercent: 38, createdAt: new Date(Date.now() - 86400_000).toISOString() },
+    ],
+  };
+}
+
 export async function getMockKnowledgeBases() {
   await delay();
   return state.knowledgeBases;
