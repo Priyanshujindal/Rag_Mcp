@@ -4,17 +4,19 @@ app/services/web_search.py
 Model-agnostic live web search service.
 Retrieves up-to-date facts from the live web for any query.
 Supports:
-  1. DuckDuckGo Search (Free, no API key required)
-  2. Wikipedia API Search (Free encyclopedic / entity fact lookup)
-  3. Optional Tavily / Brave API if configured
+  1. Optional Tavily API if configured
+  2. Google News RSS (reliable real-time news & current events, no API key required)
+  3. DuckDuckGo HTML / Lite Search (free general web search)
+  4. Wikipedia API Search (free encyclopedic / entity fact lookup)
 """
 
 from __future__ import annotations
 
-import json
+import asyncio
 import re
 import urllib.parse
-from typing import List, Optional
+import xml.etree.ElementTree as ET
+from typing import List
 import httpx
 from bs4 import BeautifulSoup
 
@@ -60,17 +62,8 @@ def calculate_web_score(
     """
     Computes a realistic relevance score (0.55 - 0.96) for a web search hit
     based on search engine rank position decay and keyword overlap with the query.
-
-    :param query: The user's search query / prompt.
-    :param title: The title of the web search result.
-    :param snippet: The snippet text returned by the search engine.
-    :param rank: Zero-indexed position in search results (0 = top hit).
-    :return: A float score between 0.55 and 0.96 rounded to 2 decimal places.
     """
-    # 1. Base decay according to rank position (0-indexed: 0 -> 0.94, 1 -> 0.89, etc.)
     base_rank_score = max(0.58, 0.94 - (rank * 0.05))
-
-    # 2. Extract meaningful query terms
     clean_query = (query or "").lower()
     raw_tokens = re.findall(r"\b[a-z0-9_-]{2,}\b", clean_query)
     query_tokens = [tok for tok in raw_tokens if tok not in _STOP_WORDS]
@@ -81,7 +74,6 @@ def calculate_web_score(
     title_lower = (title or "").lower()
     snippet_lower = (snippet or "").lower()
 
-    # Title matches carry 1.0 weight; snippet matches carry 0.5 weight
     score_sum = 0.0
     for tok in query_tokens:
         if tok in title_lower:
@@ -90,16 +82,13 @@ def calculate_web_score(
             score_sum += 0.5
 
     overlap_ratio = min(1.0, score_sum / len(query_tokens))
-
-    # 3. Blend 60% rank decay + 40% lexical relevance
     final_score = (base_rank_score * 0.60) + (0.60 + overlap_ratio * 0.36) * 0.40
-
     return round(max(0.55, min(0.96, final_score)), 2)
 
 
 class WebSearchService:
     """
-    Asynchronous web search service supporting free DuckDuckGo & Wikipedia lookups.
+    Asynchronous web search service combining live news RSS, DuckDuckGo, and Wikipedia.
     """
 
     def __init__(self, timeout: float = 6.0):
@@ -109,6 +98,7 @@ class WebSearchService:
             "AppleWebKit/537.36 (KHTML, like Gecko) "
             "Chrome/124.0.0.0 Safari/537.36"
         )
+        self.api_user_agent = "RagMcpApp/1.0 (https://rag-mcp-seven.vercel.app)"
 
     async def search(self, query: str, max_results: int = 5) -> List[dict]:
         """
@@ -131,26 +121,37 @@ class WebSearchService:
             except Exception as exc:
                 logger.warning(f"Tavily search failed: {exc}, falling back to free search")
 
-        # 2. Try DuckDuckGo Lite / HTML Search
-        try:
-            ddg_results = await self._search_ddg(query_clean, max_results)
-            if ddg_results:
-                return ddg_results
-        except Exception as exc:
-            logger.warning(f"DuckDuckGo search failed: {exc}")
+        # 2. Run DuckDuckGo, Google News RSS, and Wikipedia concurrently for fresh & factual coverage
+        ddg_task = self._safe_call(self._search_ddg(query_clean, max_results))
+        news_task = self._safe_call(self._search_google_news_rss(query_clean, max_results))
+        wiki_task = self._safe_call(self._search_wikipedia(query_clean, min(3, max_results)))
 
-        # 3. Fallback to Wikipedia Entity Search (very reliable for entities, statistics, facts)
-        try:
-            wiki_results = await self._search_wikipedia(query_clean, max_results)
-            if wiki_results:
-                return wiki_results
-        except Exception as exc:
-            logger.warning(f"Wikipedia search failed: {exc}")
+        ddg_results, news_results, wiki_results = await asyncio.gather(
+            ddg_task, news_task, wiki_task
+        )
 
-        return []
+        merged: List[dict] = []
+        seen_urls = set()
+        for source_list in (ddg_results, news_results, wiki_results):
+            for item in source_list:
+                url = item.get("url", "")
+                if url and url not in seen_urls:
+                    seen_urls.add(url)
+                    merged.append(item)
+                    if len(merged) >= max_results:
+                        return merged
+
+        return merged
+
+    async def _safe_call(self, coro) -> List[dict]:
+        try:
+            return await coro
+        except Exception as exc:
+            logger.debug(f"Web search provider error: {exc}")
+            return []
 
     async def _search_ddg(self, query: str, max_results: int = 5) -> List[dict]:
-        """Scrapes DuckDuckGo HTML search results."""
+        """Scrapes DuckDuckGo HTML / Lite search results."""
         headers = {
             "User-Agent": self.user_agent,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -160,38 +161,79 @@ class WebSearchService:
 
         async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
             resp = await client.post("https://html.duckduckgo.com/html/", data=data, headers=headers)
+            if resp.status_code == 200:
+                soup = BeautifulSoup(resp.text, "html.parser")
+                results = []
+                for result_div in soup.select(".result"):
+                    if len(results) >= max_results:
+                        break
+                    title_a = result_div.select_one(".result__title a") or result_div.select_one("a.result__a")
+                    snippet_td = result_div.select_one(".result__snippet")
+                    if not title_a:
+                        continue
+                    raw_title = title_a.get_text(strip=True)
+                    raw_href = title_a.get("href", "")
+                    snippet_text = snippet_td.get_text(strip=True) if snippet_td else ""
+                    if not raw_title or not raw_href or "duckduckgo.com/feedback.html" in raw_href:
+                        continue
+                    results.append({
+                        "title": raw_title,
+                        "url": _clean_ddg_url(raw_href),
+                        "snippet": snippet_text,
+                    })
+                if results:
+                    return results
+
+            # Fallback to DuckDuckGo Lite
+            lite_resp = await client.post("https://lite.duckduckgo.com/lite/", data={"q": query}, headers=headers)
+            if lite_resp.status_code == 200:
+                soup = BeautifulSoup(lite_resp.text, "html.parser")
+                results = []
+                for link in soup.select("a.result-link"):
+                    if len(results) >= max_results:
+                        break
+                    title = link.get_text(strip=True)
+                    href = link.get("href", "")
+                    if not title or not href:
+                        continue
+                    snippet_el = link.find_parent("tr")
+                    next_tr = snippet_el.find_next_sibling("tr") if snippet_el else None
+                    snippet_text = next_tr.get_text(" ", strip=True) if next_tr else ""
+                    results.append({
+                        "title": title,
+                        "url": _clean_ddg_url(href),
+                        "snippet": snippet_text,
+                    })
+                return results
+
+        return []
+
+    async def _search_google_news_rss(self, query: str, max_results: int = 5) -> List[dict]:
+        """Fetches recent live news articles from Google News RSS (no API key required)."""
+        encoded = urllib.parse.quote(query)
+        url = f"https://news.google.com/rss/search?q={encoded}&hl=en-US&gl=US&ceid=US:en"
+        headers = {"User-Agent": self.api_user_agent}
+
+        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+            resp = await client.get(url, headers=headers)
             if resp.status_code != 200:
-                logger.debug(f"DuckDuckGo returned status {resp.status_code}")
                 return []
 
-            soup = BeautifulSoup(resp.text, "html.parser")
+            root = ET.fromstring(resp.text)
             results = []
-
-            for result_div in soup.select(".result"):
-                if len(results) >= max_results:
-                    break
-
-                title_a = result_div.select_one(".result__title a")
-                snippet_td = result_div.select_one(".result__snippet")
-
-                if not title_a:
-                    continue
-
-                raw_title = title_a.get_text(strip=True)
-                raw_href = title_a.get("href", "")
-                snippet_text = snippet_td.get_text(strip=True) if snippet_td else ""
-
-                if not raw_title or not raw_href or "duckduckgo.com/feedback.html" in raw_href:
-                    continue
-
-                clean_url = _clean_ddg_url(raw_href)
-
-                results.append({
-                    "title": raw_title,
-                    "url": clean_url,
-                    "snippet": snippet_text,
-                })
-
+            for item in root.findall(".//item")[:max_results]:
+                title = (item.findtext("title") or "").strip()
+                link = (item.findtext("link") or "").strip()
+                pub_date = (item.findtext("pubDate") or "").strip()
+                raw_desc = item.findtext("description") or ""
+                clean_desc = _strip_html(raw_desc)
+                snippet = f"[{pub_date}] {clean_desc}" if pub_date and clean_desc else (pub_date or clean_desc or title)
+                if title and link:
+                    results.append({
+                        "title": title,
+                        "url": link,
+                        "snippet": snippet[:400],
+                    })
             return results
 
     async def _search_wikipedia(self, query: str, max_results: int = 3) -> List[dict]:
@@ -201,7 +243,7 @@ class WebSearchService:
             f"https://en.wikipedia.org/w/api.php?action=query&list=search"
             f"&srsearch={encoded_query}&utf8=&format=json"
         )
-        headers = {"User-Agent": self.user_agent}
+        headers = {"User-Agent": self.api_user_agent}
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.get(url, headers=headers)
@@ -248,4 +290,3 @@ class WebSearchService:
                     "snippet": item.get("content", ""),
                 })
             return results
-
