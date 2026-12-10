@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Allow: /login
+Allow: /register
+Allow: /privacy
+Allow: /terms
+Disallow: /dashboard/
+Disallow: /api/
+Disallow: /bot/
+
+Sitemap: https://rag-mcp-seven.vercel.app/sitemap.xml

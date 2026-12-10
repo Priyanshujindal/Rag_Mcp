@@ -1,6 +1,7 @@
 import React, { Suspense } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RouteSeo } from "@/components/seo/RouteSeo";
 import DashboardLayout from "@/layouts/DashboardLayout";
 import AuthLayout from "@/layouts/AuthLayout";
 import NotFoundPage from "@/pages/not-found";
@@ -40,10 +41,11 @@ function PageSkeleton() {
   );
 }
 
-/** Wraps a lazy component in Suspense with the shared skeleton fallback. */
-function lazy(Component) {
+/** Wraps a lazy component in Suspense with the shared skeleton fallback and route SEO metadata. */
+function lazy(Component, seoPath = "default") {
   return (
     <Suspense fallback={<PageSkeleton />}>
+      <RouteSeo path={seoPath} />
       <Component />
     </Suspense>
   );
@@ -61,12 +63,12 @@ export const router = createBrowserRouter([
   },
   {
     path: "/privacy",
-    element: lazy(PrivacyPage),
+    element: lazy(PrivacyPage, "/privacy"),
     errorElement: <RouteError />,
   },
   {
     path: "/terms",
-    element: lazy(TermsPage),
+    element: lazy(TermsPage, "/terms"),
     errorElement: <RouteError />,
   },
 
@@ -75,8 +77,8 @@ export const router = createBrowserRouter([
     element: <AuthLayout />,
     errorElement: <RouteError />,
     children: [
-      { path: "/login",    element: lazy(LoginPage) },
-      { path: "/register", element: lazy(RegisterPage) },
+      { path: "/login",    element: lazy(LoginPage, "/login") },
+      { path: "/register", element: lazy(RegisterPage, "/register") },
     ],
   },
 
