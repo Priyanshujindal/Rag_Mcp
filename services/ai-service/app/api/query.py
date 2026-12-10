@@ -275,12 +275,20 @@ async def chat(
                 detail={"code": "RETRIEVAL_ERROR", "message": "Failed to retrieve context for chat"},
             )
 
-    # 2. Live Web Search if enabled
+    # 2. Live Web Search if enabled (include prior user topic on short follow-ups)
     web_results = []
     if body.web_search:
         try:
+            search_query = body.message.strip()
+            if body.history and len(search_query.split()) <= 16:
+                prev_users = [h.content.strip() for h in body.history if h.role == "user" and h.content]
+                if prev_users and any(
+                    w in search_query.lower() for w in ("it", "this", "that", "the movie", "the film", "collection", "now")
+                ):
+                    search_query = f"{prev_users[-1][:100]} {search_query}"
+
             search_service = WebSearchService()
-            web_results = await search_service.search(body.message, max_results=5)
+            web_results = await search_service.search(search_query, max_results=5)
             logger.info(
                 f"Live web search found {len(web_results)} results for query: {body.message[:50]}",
                 extra={"web_search": True, "results_count": len(web_results)},

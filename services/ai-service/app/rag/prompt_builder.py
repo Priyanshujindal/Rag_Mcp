@@ -14,6 +14,7 @@ RAG Prompt Construction with Security Hardening:
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from typing import Any, List, Optional
 from pydantic import BaseModel, Field
 
@@ -163,9 +164,10 @@ class PromptBuilder:
             entries.append(
                 f'<web_source id="{idx}" title="{title}" url="{url}">\n{snippet}\n</web_source>'
             )
+        today_str = datetime.now(timezone.utc).strftime("%B %d, %Y")
         return (
             "<live_web_context>\n"
-            "The following up-to-date facts were retrieved from live web search for this query:\n\n"
+            f"Today's current date is {today_str}. Use these live web search results as up-to-date ground truth over your pre-training cutoff:\n\n"
             + "\n\n".join(entries)
             + "\n</live_web_context>"
         )
@@ -231,8 +233,14 @@ class PromptBuilder:
         start_retrieval_idx = doc_count + 1
 
         # If General Chat mode, format without knowledge base constraint
+        today_str = datetime.now(timezone.utc).strftime("%B %d, %Y")
+        date_grounding = (
+            f"CURRENT DATE: Today is {today_str}. Never claim it is an earlier year like 2024 or 2025; "
+            f"respect today's date and prioritize live web search results when provided."
+        )
+
         if is_general:
-            system_parts = [GENERAL_CHAT_SYSTEM_PROMPT]
+            system_parts = [GENERAL_CHAT_SYSTEM_PROMPT, date_grounding]
             if custom_prompt and custom_prompt.strip():
                 system_parts.append(
                     "\nADDITIONAL BOT BEHAVIOR / PERSONA:\n" + custom_prompt.strip()
@@ -274,7 +282,7 @@ class PromptBuilder:
             )
 
         # RAG mode: Compose system prompt with security rules
-        system_parts = [IMMUTABLE_SYSTEM_RULES]
+        system_parts = [IMMUTABLE_SYSTEM_RULES, date_grounding]
         if custom_prompt and custom_prompt.strip():
             system_parts.append(
                 "\nADDITIONAL BOT BEHAVIOR / PERSONA (Subject strictly to the security rules above):\n"
