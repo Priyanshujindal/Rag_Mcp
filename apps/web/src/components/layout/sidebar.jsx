@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Bot,
   Database,
@@ -28,7 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { getMockChatbots } from "@/lib/api";
-import { api } from "@/lib/api/client";
+import { api, getActiveWorkspaceId, setActiveWorkspaceId } from "@/lib/api/client";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useTheme } from "@/lib/theme";
 import { useAuth } from "@/lib/auth";
@@ -53,8 +53,10 @@ const MAIN_NAV = [
 
 export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobile }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const { user: authUser, logout } = useAuth();
+  const [switchWorkspaceOpen, setSwitchWorkspaceOpen] = useState(false);
   const collapsed = isCollapsed;
   const currentUser = authUser || {
     name: "Demo User",
@@ -462,10 +464,15 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
                 : <><Moon size={14} className="icon-muted" /> Switch to Dark Mode</>
               }
             </DropdownMenuItem>
-            <DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setSwitchWorkspaceOpen(true)}>
               <Layers size={14} className="icon-muted" /> Switch Workspace
             </DropdownMenuItem>
-            <DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                navigate("/team");
+                onCloseMobile?.();
+              }}
+            >
               <Settings size={14} className="icon-muted" /> Workspace Settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -475,6 +482,151 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {switchWorkspaceOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            background: "rgba(0, 0, 0, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+          onClick={() => setSwitchWorkspaceOpen(false)}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 420,
+              background: "var(--bg-elevated, #1a1a1e)",
+              border: "1px solid var(--border-subtle, #2e2e36)",
+              borderRadius: 12,
+              padding: 20,
+              color: "var(--text-primary, #f4f4f5)",
+              boxShadow: "0 16px 48px rgba(0,0,0,0.45)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 16 }}>
+                <Layers size={18} />
+                <span>Switch Workspace</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setSwitchWorkspaceOpen(false)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "var(--text-muted, #a1a1aa)",
+                  cursor: "pointer",
+                  padding: 4,
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
+              {(() => {
+                const activeId = currentUser.workspaceId || getActiveWorkspaceId();
+                const list =
+                  Array.isArray(currentUser.workspaces) && currentUser.workspaces.length > 0
+                    ? currentUser.workspaces
+                    : [{ id: activeId || "default", name: currentUser.workspace || "My Workspace", role: "OWNER" }];
+                return list.map((ws) => {
+                  const isActive = ws.id === activeId || (!activeId && ws.name === currentUser.workspace);
+                  return (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={() => {
+                        if (ws.id && ws.id !== "default") {
+                          setActiveWorkspaceId(ws.id);
+                          setSwitchWorkspaceOpen(false);
+                          window.location.href = "/";
+                        } else {
+                          setSwitchWorkspaceOpen(false);
+                        }
+                      }}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        width: "100%",
+                        padding: "10px 12px",
+                        borderRadius: 8,
+                        border: isActive
+                          ? "1px solid var(--accent-primary, #10a37f)"
+                          : "1px solid var(--border-subtle, #2e2e36)",
+                        background: isActive ? "rgba(16, 163, 127, 0.1)" : "transparent",
+                        color: "inherit",
+                        cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 500, fontSize: 14 }}>{ws.name}</div>
+                        {ws.role && (
+                          <div style={{ fontSize: 12, color: "var(--text-muted, #a1a1aa)" }}>
+                            Role: {ws.role}
+                          </div>
+                        )}
+                      </div>
+                      {isActive && <Check size={16} color="var(--accent-primary, #10a37f)" />}
+                    </button>
+                  );
+                });
+              })()}
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setSwitchWorkspaceOpen(false);
+                  navigate("/team");
+                  onCloseMobile?.();
+                }}
+                style={{
+                  background: "transparent",
+                  border: "1px solid var(--border-subtle, #2e2e36)",
+                  borderRadius: 8,
+                  padding: "7px 12px",
+                  color: "inherit",
+                  fontSize: 13,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <Settings size={14} />
+                Workspace Settings
+              </button>
+              <button
+                type="button"
+                onClick={() => setSwitchWorkspaceOpen(false)}
+                style={{
+                  background: "var(--bg-subtle, #27272a)",
+                  border: "none",
+                  borderRadius: 8,
+                  padding: "7px 14px",
+                  color: "inherit",
+                  fontSize: 13,
+                  cursor: "pointer",
+                }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

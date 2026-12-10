@@ -1,4 +1,4 @@
-import api, { setAccessToken, setActiveWorkspaceId } from "./client.js";
+import api, { setAccessToken, setActiveWorkspaceId, getActiveWorkspaceId } from "./client.js";
 
 /**
  * Real API integration layer communicating with apps/api via HTTP
@@ -9,7 +9,11 @@ export async function getMockUser() {
     const data = await api.get("/auth/me");
     const user = data.user;
     const workspaces = data.workspaces || [];
-    const activeWorkspace = workspaces[0]?.workspace;
+    const storedWorkspaceId = getActiveWorkspaceId();
+    const matchedEntry = storedWorkspaceId
+      ? workspaces.find((w) => w?.workspace?.id === storedWorkspaceId)
+      : null;
+    const activeWorkspace = matchedEntry?.workspace || workspaces[0]?.workspace;
 
     if (activeWorkspace) {
       setActiveWorkspaceId(activeWorkspace.id);
@@ -31,6 +35,15 @@ export async function getMockUser() {
       initials,
       plan: "Go",
       workspace: activeWorkspace?.name || "My Workspace",
+      workspaceId: activeWorkspace?.id || null,
+      workspaces: workspaces
+        .filter((w) => w?.workspace)
+        .map((w) => ({
+          id: w.workspace.id,
+          name: w.workspace.name,
+          slug: w.workspace.slug,
+          role: w.role,
+        })),
     };
   } catch {
     return {
