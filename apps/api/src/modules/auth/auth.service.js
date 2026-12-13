@@ -375,9 +375,19 @@ export const authService = {
         await session.commitTransaction();
       }
 
+      const memberships = await Membership.find({ userId: user._id }).populate("workspaceId");
+      const workspaces = memberships
+        .filter((m) => m.workspaceId)
+        .map((m) => ({
+          workspace: m.workspaceId.toJSON(),
+          role: m.role,
+        }));
+
       return {
         accessToken: newAccessToken,
         refreshToken: newRefreshToken,
+        user: user.toJSON(),
+        workspaces,
       };
     } catch (err) {
       if (session) {

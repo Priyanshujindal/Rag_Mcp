@@ -92,6 +92,8 @@ export const authController = {
 
       res.status(200).json({
         accessToken: result.accessToken,
+        user: result.user,
+        workspaces: result.workspaces,
       });
     } catch (err) {
       clearRefreshTokenCookie(res);

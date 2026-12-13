@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { loginUser, registerUser, loginWithGoogle as loginWithGoogleApi, logoutUser, getMockUser, isMock } from "./api/index.js";
-import { refreshAccessToken, broadcastLogout, subscribeToLogout, getAccessToken } from "./api/client.js";
+import { formatAuthUserPayload } from "./api/real.js";
+import { refreshAccessToken, consumeLastRefreshProfile, broadcastLogout, subscribeToLogout, getAccessToken } from "./api/client.js";
 
 const AuthContext = createContext({
   isAuthenticated: true,
@@ -23,7 +24,10 @@ function performBootstrap() {
       try {
         const token = await refreshAccessToken();
         if (!token) return null;
-        const userData = await getMockUser();
+        const refreshProfile = consumeLastRefreshProfile();
+        const userData = refreshProfile
+          ? formatAuthUserPayload(refreshProfile)
+          : await getMockUser();
         if (userData && userData.id && userData.id !== "anon") {
           return userData;
         }

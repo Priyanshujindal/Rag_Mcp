@@ -4,47 +4,53 @@ import api, { setAccessToken, setActiveWorkspaceId, getActiveWorkspaceId } from 
  * Real API integration layer communicating with apps/api via HTTP
  */
 
+export function formatAuthUserPayload(data) {
+  const user = data?.user;
+  if (!user) return null;
+
+  const workspaces = data.workspaces || [];
+  const storedWorkspaceId = getActiveWorkspaceId();
+  const matchedEntry = storedWorkspaceId
+    ? workspaces.find((w) => w?.workspace?.id === storedWorkspaceId)
+    : null;
+  const activeWorkspace = matchedEntry?.workspace || workspaces[0]?.workspace;
+
+  if (activeWorkspace) {
+    setActiveWorkspaceId(activeWorkspace.id);
+  }
+
+  const initials = user.name
+    ? user.name
+        .split(" ")
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2)
+    : "U";
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    initials,
+    plan: "Go",
+    workspace: activeWorkspace?.name || "My Workspace",
+    workspaceId: activeWorkspace?.id || null,
+    workspaces: workspaces
+      .filter((w) => w?.workspace)
+      .map((w) => ({
+        id: w.workspace.id,
+        name: w.workspace.name,
+        slug: w.workspace.slug,
+        role: w.role,
+      })),
+  };
+}
+
 export async function getMockUser() {
   try {
     const data = await api.get("/auth/me");
-    const user = data.user;
-    const workspaces = data.workspaces || [];
-    const storedWorkspaceId = getActiveWorkspaceId();
-    const matchedEntry = storedWorkspaceId
-      ? workspaces.find((w) => w?.workspace?.id === storedWorkspaceId)
-      : null;
-    const activeWorkspace = matchedEntry?.workspace || workspaces[0]?.workspace;
-
-    if (activeWorkspace) {
-      setActiveWorkspaceId(activeWorkspace.id);
-    }
-
-    const initials = user.name
-      ? user.name
-          .split(" ")
-          .map((n) => n[0])
-          .join("")
-          .toUpperCase()
-          .slice(0, 2)
-      : "U";
-
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      initials,
-      plan: "Go",
-      workspace: activeWorkspace?.name || "My Workspace",
-      workspaceId: activeWorkspace?.id || null,
-      workspaces: workspaces
-        .filter((w) => w?.workspace)
-        .map((w) => ({
-          id: w.workspace.id,
-          name: w.workspace.name,
-          slug: w.workspace.slug,
-          role: w.role,
-        })),
-    };
+    return formatAuthUserPayload(data);
   } catch {
     return {
       id: "anon",

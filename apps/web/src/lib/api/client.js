@@ -96,6 +96,13 @@ export function setActiveWorkspaceId(id) {
  * Several concurrent 401s or bootstrap calls share exactly ONE in-flight promise.
  */
 let inFlightRefreshPromise = null;
+let lastRefreshProfile = null;
+
+export function consumeLastRefreshProfile() {
+  const profile = lastRefreshProfile;
+  lastRefreshProfile = null;
+  return profile;
+}
 
 export async function refreshAccessToken() {
   if (inFlightRefreshPromise) {
@@ -112,15 +119,20 @@ export async function refreshAccessToken() {
 
       if (!res.ok) {
         setAccessToken(null);
+        lastRefreshProfile = null;
         return null;
       }
 
       const data = await res.json();
       const newToken = data.accessToken || null;
+      lastRefreshProfile = data.user
+        ? { user: data.user, workspaces: data.workspaces || [] }
+        : null;
       setAccessToken(newToken);
       return newToken;
     } catch {
       setAccessToken(null);
+      lastRefreshProfile = null;
       return null;
     } finally {
       inFlightRefreshPromise = null;
