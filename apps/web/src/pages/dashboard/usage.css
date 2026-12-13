@@ -271,3 +271,13 @@
   padding: 2px 8px;
   border-radius: 4px;
 }
+
+@media (max-width: 640px) {
+  .usage-charts-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .usage-chart-card {
+    padding: 14px;
+  }
+}

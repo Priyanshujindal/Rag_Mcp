@@ -263,3 +263,9 @@
   color: var(--danger);
   margin-bottom: 4px;
 }
+
+@media (max-width: 640px) {
+  .customizer-two-col {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1865,3 +1865,131 @@
   color: #64748b;
   gap: 12px;
 }
+
+/* ==========================================================================
+   Responsive Breakpoints (Tablet & Mobile)
+   ========================================================================== */
+@media (max-width: 900px) {
+  .chatgpt-artifact-drawer {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: 100%;
+    z-index: 120;
+    border-left: none;
+  }
+
+  .chatgpt-artifact-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+}
+
+@media (max-width: 768px) {
+  .chat-selector-header {
+    padding: 10px 12px 10px 56px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chat-header-left,
+  .chat-header-right {
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: 100%;
+  }
+
+  .chat-selector-dropdown {
+    min-width: 0;
+    width: min(320px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
+
+  .chat-history-dropdown,
+  .chat-export-dropdown {
+    min-width: 0;
+    width: min(300px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
+
+  .doc-inspector-drawer {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .chatgpt-hero-container {
+    padding: 0 12px;
+    gap: 16px;
+  }
+
+  .chatgpt-hero-title {
+    font-size: 24px;
+  }
+
+  .chatgpt-hero-suggestions {
+    grid-template-columns: 1fr;
+  }
+
+  .chatgpt-center-input-bar {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 20px;
+    gap: 8px;
+  }
+
+  .chatgpt-center-input-bar .chatgpt-bar-input {
+    order: -1;
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+    padding: 4px 6px;
+  }
+
+  .chatgpt-floating-input.chat-bottom-input-container {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 20px;
+    gap: 8px;
+  }
+
+  .chatgpt-floating-input.chat-bottom-input-container .chatgpt-input-textarea {
+    order: 1;
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 4px 6px;
+  }
+
+  .chatgpt-floating-input.chat-bottom-input-container .composer-clip-btn {
+    order: 2;
+  }
+
+  .chatgpt-floating-input.chat-bottom-input-container .chat-input-actions {
+    order: 3;
+    flex: 1;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chatgpt-think-badge,
+  .input-bar-think {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+
+  .chat-mode-btn {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .chat-header-btn {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+}
