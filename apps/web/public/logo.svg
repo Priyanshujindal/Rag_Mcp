@@ -1,7 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
-  <rect width="100" height="100" rx="24" fill="#4F46E5"/>
-  <path d="M50 22L55 38L71 43L55 48L50 64L45 48L29 43L45 38L50 22Z" fill="white"/>
-  <circle cx="72" cy="28" r="6" fill="#A5B4FC"/>
-  <circle cx="28" cy="72" r="5" fill="#A5B4FC"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0F172A"/>
+  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#1E293B" stroke-width="2"/>
+  <!-- Knowledge Base Document -->
+  <path d="M16 14C16 12.8954 16.8954 12 18 12H33L42 21V46C42 47.1046 41.1046 48 40 48H18C16.8954 48 16 47.1046 16 46V14Z" fill="#1E293B" stroke="#E2E8F0" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M33 12V21H42" stroke="#E2E8F0" stroke-width="2.5" stroke-linejoin="round"/>
+  <line x1="22" y1="28" x2="35" y2="28" stroke="#94A3B8" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="22" y1="35" x2="31" y2="35" stroke="#94A3B8" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- MCP Connector Link & Nodes -->
+  <circle cx="44" cy="44" r="10" fill="#0F172A"/>
+  <circle cx="40" cy="45" r="4.5" fill="#10A37F"/>
+  <circle cx="50" cy="37" r="4.5" fill="#38BDF8"/>
+  <line x1="43" y1="42.5" x2="47" y2="39.5" stroke="#E2E8F0" stroke-width="2.5" stroke-linecap="round"/>
 </svg>
-
