@@ -306,6 +306,10 @@ export async function runEvaluation(payload) {
   return api.post("/evals/run", payload);
 }
 
+export async function generateEvalQuestions(payload) {
+  return api.post("/evals/generate-questions", payload);
+}
+
 export async function getEvalRunDetails(id) {
   return api.get(`/evals/${id}`);
 }

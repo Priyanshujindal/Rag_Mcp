@@ -105,6 +105,45 @@ router.get("/:id", authenticate, tenantGuard, async (req, res, next) => {
 });
 
 /**
+ * POST /api/v1/evals/generate-questions
+ * Generate KB-specific questions for human-in-the-loop answering
+ */
+router.post("/generate-questions", authenticate, tenantGuard, async (req, res, next) => {
+  try {
+    const { knowledgeBaseId, model = "gemini-3.8-flash", provider, max_queries = 5 } = req.body;
+
+    let workspaceId = req.workspaceId || req.headers["x-workspace-id"];
+    if (!workspaceId && req.user?.id) {
+      const m = await Membership.findOne({ userId: req.user.id });
+      if (m) workspaceId = m.workspaceId;
+    }
+
+    if (!workspaceId) {
+      return next(AppError.badRequest("Workspace ID required"));
+    }
+    if (!knowledgeBaseId) {
+      return next(AppError.badRequest("Knowledge Base ID is required"));
+    }
+
+    const kb = await KnowledgeBase.findById(knowledgeBaseId);
+    if (!kb) {
+      throw AppError.notFound("Knowledge Base not found");
+    }
+
+    const result = await aiClient.generateEvalQuestions(workspaceId.toString(), {
+      knowledgeBaseId,
+      model,
+      ...(provider ? { provider } : {}),
+      max_queries: Number(max_queries) || 5,
+    });
+
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * POST /api/v1/evals/run
  * Trigger an automated RAG evaluation run
  */

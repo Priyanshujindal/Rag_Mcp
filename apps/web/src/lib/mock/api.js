@@ -153,6 +153,18 @@ export async function getMockEvalRuns() {
   return state.evalRuns;
 }
 
+export async function generateEvalQuestions(payload) {
+  await delay();
+  return {
+    knowledgeBaseId: payload.knowledgeBaseId || "kb_mock_1",
+    questions: [
+      { id: "kb_q1", question: "What is the main topic covered in this Knowledge Base?", expected_keywords: [] },
+      { id: "kb_q2", question: "What key requirements or constraints are specified?", expected_keywords: [] },
+      { id: "kb_q3", question: "How does the documented workflow handle exceptions?", expected_keywords: [] },
+    ],
+  };
+}
+
 export async function runEvaluation(payload) {
   await delay();
   const newRun = {

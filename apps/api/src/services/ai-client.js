@@ -348,6 +348,21 @@ class AiServiceClient {
   }
 
   /**
+   * Generates KB-specific evaluation questions for human-in-the-loop answering.
+   * @param {string} workspaceId
+   * @param {{ knowledgeBaseId: string, model?: string, provider?: string, max_queries?: number }} payload
+   * @returns {Promise<{ knowledgeBaseId: string, questions: Array }>}
+   */
+  async generateEvalQuestions(workspaceId, payload) {
+    return this._request(workspaceId, "/evaluate/generate-questions", {
+      method: "POST",
+      body: payload,
+      timeoutMs: 45000,
+      maxRetries: 1,
+    });
+  }
+
+  /**
    * Generates a downloadable document, presentation, spreadsheet, or code file.
    * @param {string} workspaceId
    * @param {{ fileType: string, title?: string, filename?: string, content?: string, slides?: Array, headers?: Array, rows?: Array, sheetName?: string, language?: string }} payload

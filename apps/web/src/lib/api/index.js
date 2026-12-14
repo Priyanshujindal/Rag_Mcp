@@ -47,6 +47,7 @@ export const getUsageHistory = dispatch("getUsageHistory");
 export const getMockEvalRuns = dispatch("getMockEvalRuns");
 export const getEvalRunDetails = dispatch("getEvalRunDetails");
 export const runEvaluation = dispatch("runEvaluation");
+export const generateEvalQuestions = dispatch("generateEvalQuestions");
 export const deleteEvalRun = dispatch("deleteEvalRun");
 
 // Mutations

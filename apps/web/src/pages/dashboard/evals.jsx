@@ -23,6 +23,7 @@ import {
   getMockEvalRuns,
   getEvalRunDetails,
   runEvaluation,
+  generateEvalQuestions,
   deleteEvalRun,
   getMockKnowledgeBases,
 } from "@/lib/api";
@@ -63,6 +64,8 @@ export default function EvalsPage() {
   const [selectedKbId, setSelectedKbId] = useState("");
   const [selectedSuite, setSelectedSuite] = useState("Auto-Generated from KB (Recommended)");
   const [customQueriesText, setCustomQueriesText] = useState("");
+  const [humanQaItems, setHumanQaItems] = useState([]);
+  const [generatingQuestions, setGeneratingQuestions] = useState(false);
   const [selectedModel, setSelectedModel] = useState("gemini-3.8-flash");
   const [topK, setTopK] = useState(5);
 
@@ -105,6 +108,39 @@ export default function EvalsPage() {
     setIsModalOpen(true);
   };
 
+  const handleGenerateQuestions = async () => {
+    if (!selectedKbId) {
+      setRunError("Please select a target Knowledge Base first.");
+      return;
+    }
+    setGeneratingQuestions(true);
+    setRunError(null);
+    try {
+      const res = await generateEvalQuestions({
+        knowledgeBaseId: selectedKbId,
+        model: selectedModel,
+        max_queries: 5,
+      });
+      const qs = Array.isArray(res?.questions) ? res.questions : [];
+      if (qs.length === 0) {
+        setRunError("No questions could be generated from this Knowledge Base.");
+      } else {
+        setHumanQaItems(
+          qs.map((q, idx) => ({
+            id: q.id || `kb_q${idx + 1}`,
+            question: q.question || "",
+            expected_keywords: q.expected_keywords || [],
+            humanAnswer: "",
+          }))
+        );
+      }
+    } catch (err) {
+      setRunError(err.message || "Failed to generate questions from Knowledge Base.");
+    } finally {
+      setGeneratingQuestions(false);
+    }
+  };
+
   const handleStartEval = async (e) => {
     e.preventDefault();
     setRunning(true);
@@ -113,6 +149,7 @@ export default function EvalsPage() {
     const activeKb = knowledgeBases.find((k) => k.id === selectedKbId);
     const kbName = activeKb ? activeKb.name : "Active Knowledge Base";
 
+    const isHumanLoop = selectedSuite === "AI Questions + Human Answers (Human-in-the-Loop)";
     let parsedQueries;
     if (selectedSuite === "Custom Q&A Pairs") {
       const lines = customQueriesText
@@ -132,6 +169,21 @@ export default function EvalsPage() {
           ground_truth_answer: truthPart || "",
         };
       });
+    } else if (isHumanLoop) {
+      const answered = humanQaItems.filter(
+        (item) => item.question.trim() && item.humanAnswer.trim()
+      );
+      if (answered.length === 0) {
+        setRunError("Please generate AI questions and provide at least one human answer.");
+        setRunning(false);
+        return;
+      }
+      parsedQueries = answered.map((item, idx) => ({
+        id: item.id || `human_q${idx + 1}`,
+        question: item.question.trim(),
+        ground_truth_answer: item.humanAnswer.trim(),
+        expected_keywords: item.expected_keywords || [],
+      }));
     }
 
     try {
@@ -141,7 +193,7 @@ export default function EvalsPage() {
         testSuite: selectedSuite,
         model: selectedModel,
         topK: Number(topK) || 5,
-        autoGenerateQueries: selectedSuite !== "Custom Q&A Pairs",
+        autoGenerateQueries: selectedSuite !== "Custom Q&A Pairs" && !isHumanLoop,
         ...(parsedQueries ? { queries: parsedQueries } : {}),
       });
 
@@ -494,12 +546,96 @@ export default function EvalsPage() {
                   disabled={running}
                 >
                   <option value="Auto-Generated from KB (Recommended)">Auto-Generated from KB (Recommended)</option>
+                  <option value="AI Questions + Human Answers (Human-in-the-Loop)">AI Questions + Human Answers (Human-in-the-Loop)</option>
                   <option value="Custom Q&A Pairs">Custom Q&A Pairs (Enter Your Own)</option>
                   <option value="Golden Q&A Benchmark (Curated)">Golden Q&A Benchmark (Curated)</option>
                   <option value="Fact Extraction & Grounding Suite">Fact Extraction & Grounding Suite</option>
                   <option value="Adversarial / Hallucination Stress-Test">Adversarial & Distractor Stress-Test</option>
                 </select>
               </div>
+
+              {selectedSuite === "AI Questions + Human Answers (Human-in-the-Loop)" && (
+                <div className="eval-field-group" style={{ gap: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <label className="eval-label" style={{ margin: 0 }}>
+                      AI-Generated Questions & Your Expected Answers
+                    </label>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: "6px 12px", fontSize: 12 }}
+                      onClick={handleGenerateQuestions}
+                      disabled={generatingQuestions || running || !selectedKbId}
+                    >
+                      {generatingQuestions ? "Generating…" : humanQaItems.length > 0 ? "Regenerate Questions" : "Generate Questions from KB"}
+                    </button>
+                  </div>
+
+                  {humanQaItems.length === 0 ? (
+                    <span className="eval-hint">
+                      Click <strong>Generate Questions from KB</strong> to let AI propose questions from your documents, then type your expected ground-truth answer for each.
+                    </span>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 260, overflowY: "auto", paddingRight: 4 }}>
+                      {humanQaItems.map((item, idx) => (
+                        <div
+                          key={item.id || idx}
+                          style={{
+                            border: "1px solid var(--border)",
+                            borderRadius: 8,
+                            padding: 10,
+                            background: "rgba(255,255,255,0.02)",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 6,
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--accent)" }}>
+                              Q{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn-icon-subtle"
+                              title="Remove question"
+                              onClick={() => setHumanQaItems((prev) => prev.filter((_, i) => i !== idx))}
+                              disabled={running}
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            className="eval-select"
+                            value={item.question}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setHumanQaItems((prev) =>
+                                prev.map((entry, i) => (i === idx ? { ...entry, question: val } : entry))
+                              );
+                            }}
+                            disabled={running}
+                          />
+                          <textarea
+                            className="eval-select"
+                            rows={2}
+                            style={{ resize: "vertical", fontFamily: "inherit" }}
+                            placeholder="Type your expected ground-truth answer here..."
+                            value={item.humanAnswer}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setHumanQaItems((prev) =>
+                                prev.map((entry, i) => (i === idx ? { ...entry, humanAnswer: val } : entry))
+                              );
+                            }}
+                            disabled={running}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {selectedSuite === "Custom Q&A Pairs" && (
                 <div className="eval-field-group">

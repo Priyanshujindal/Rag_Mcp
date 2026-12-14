@@ -91,6 +91,18 @@ class EvaluateResponse(BaseModel):
     results: List[EvalQueryResult]
 
 
+class GenerateQuestionsRequest(BaseModel):
+    knowledgeBaseId: str = Field(..., description="Knowledge base 24-hex ObjectId")
+    model: Optional[str] = Field(default=None, description="Target LLM model for generating questions")
+    provider: Optional[str] = Field(default=None, description="Optional explicit LLM provider")
+    max_queries: int = Field(default=5, ge=1, le=10)
+
+
+class GenerateQuestionsResponse(BaseModel):
+    knowledgeBaseId: str
+    questions: List[EvalQueryItem]
+
+
 def _is_chunk_relevant(
     chunk: RankedChunk,
     expected_keywords: List[str],
@@ -385,6 +397,45 @@ def _get_retriever(
         )
     store = get_vector_store(client=client, db_name=settings.MONGODB_DB_NAME)
     return Retriever(vector_store=store)
+
+
+@router.post(
+    "/evaluate/generate-questions",
+    response_model=GenerateQuestionsResponse,
+    summary="Generate KB-specific evaluation questions for human-in-the-loop answering",
+)
+async def generate_eval_questions(
+    body: GenerateQuestionsRequest,
+    request: Request,
+    _key: str = Depends(verify_internal_key),
+    ws_id: ObjectId = Depends(require_workspace_id),
+) -> GenerateQuestionsResponse:
+    if not ObjectId.is_valid(body.knowledgeBaseId):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "INVALID_KB_ID", "message": "knowledgeBaseId must be a 24-hex ObjectId"},
+        )
+    kb_id = ObjectId(body.knowledgeBaseId)
+    questions = await _auto_generate_kb_queries(
+        request=request,
+        workspace_id=ws_id,
+        kb_id=kb_id,
+        model=body.model,
+        provider=body.provider,
+        max_queries=body.max_queries,
+    )
+    if not questions:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "NO_KB_CHUNKS",
+                "message": "No indexed chunks found for this Knowledge Base to generate questions from.",
+            },
+        )
+    return GenerateQuestionsResponse(
+        knowledgeBaseId=str(kb_id),
+        questions=questions,
+    )
 
 
 @router.post(
