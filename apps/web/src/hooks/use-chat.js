@@ -109,6 +109,15 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
 
   useEffect(() => {
     loadConversations();
+    const handleConversationsChanged = (e) => {
+      if (e?.detail?.source !== "use-chat") {
+        loadConversations();
+      }
+    };
+    window.addEventListener("rag:conversations-changed", handleConversationsChanged);
+    return () => {
+      window.removeEventListener("rag:conversations-changed", handleConversationsChanged);
+    };
   }, [loadConversations]);
 
   // Switch to an existing conversation
@@ -232,7 +241,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
       await api.delete(`/conversations/${id}`);
       setConversations((prev) => prev.filter((c) => (c.id || c._id) !== id));
       setTotalConversations((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
-      window.dispatchEvent(new CustomEvent("rag:conversations-changed"));
+      window.dispatchEvent(new CustomEvent("rag:conversations-changed", { detail: { source: "use-chat" } }));
       if (conversationId === id) {
         newConversation();
       }
@@ -250,7 +259,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
       setConversations((prev) =>
         prev.map((c) => ((c.id || c._id) === id ? { ...c, title: trimmed } : c))
       );
-      window.dispatchEvent(new CustomEvent("rag:conversations-changed"));
+      window.dispatchEvent(new CustomEvent("rag:conversations-changed", { detail: { source: "use-chat" } }));
     } catch (err) {
       console.error("Failed to rename conversation:", err);
     }
@@ -265,7 +274,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
       setConversations((prev) =>
         prev.map((c) => ((c.id || c._id) === id ? { ...c, isPinned: nextPinned } : c))
       );
-      window.dispatchEvent(new CustomEvent("rag:conversations-changed"));
+      window.dispatchEvent(new CustomEvent("rag:conversations-changed", { detail: { source: "use-chat" } }));
     } catch (err) {
       console.error("Failed to toggle pin conversation:", err);
     }
@@ -347,7 +356,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
             next.set("c", newConvId);
             return next;
           }, { replace: true });
-          window.dispatchEvent(new CustomEvent("rag:conversations-changed"));
+          window.dispatchEvent(new CustomEvent("rag:conversations-changed", { detail: { source: "use-chat" } }));
           setConversations((prev) => {
             const exists = prev.some((c) => (c.id || c._id) === newConvId);
             if (!exists) {
@@ -505,7 +514,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
             );
           }
           loadConversations();
-          window.dispatchEvent(new CustomEvent("rag:conversations-changed"));
+          window.dispatchEvent(new CustomEvent("rag:conversations-changed", { detail: { source: "use-chat" } }));
         },
         onError: (err) => {
           console.error("Chat error:", err);
