@@ -209,7 +209,17 @@ export async function apiClient(endpoint, options = {}, isRetry = false) {
   const url = endpoint.startsWith("http") ? endpoint : `${BASE_URL}${endpoint}`;
   const headers = new Headers(options.headers || {});
 
-  const token = getAccessToken();
+  let token = getAccessToken();
+  if (
+    !token &&
+    !isRetry &&
+    !endpoint.includes("/auth/login") &&
+    !endpoint.includes("/auth/register") &&
+    !endpoint.includes("/auth/google") &&
+    !endpoint.includes("/auth/refresh")
+  ) {
+    token = await refreshAccessToken();
+  }
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
   }

@@ -1,0 +1,15 @@
+name: Keep Backend Warm
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render API health
+        run: curl -fsS --max-time 60 https://rag-mcp-api-w8ua.onrender.com/health || true
+      - name: Ping Hugging Face AI service health
+        run: curl -fsS --max-time 60 https://priyanshu2006-rag-mcp-ai-service.hf.space/health || true

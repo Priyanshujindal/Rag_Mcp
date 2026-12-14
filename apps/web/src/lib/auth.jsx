@@ -14,6 +14,30 @@ const AuthContext = createContext({
 });
 
 const AUTH_STORAGE_KEY = "ragmcp_authenticated";
+const CACHED_USER_KEY = "ragmcp_cached_user";
+
+function readCachedUser() {
+  try {
+    const raw = localStorage.getItem(CACHED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.id && parsed.id !== "anon" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUser(user) {
+  try {
+    if (user && user.id && user.id !== "anon") {
+      localStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(CACHED_USER_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 // Module-level bootstrap promise to guard against React StrictMode double invocation in dev
 let bootstrapPromise = null;
@@ -55,7 +79,8 @@ function getTokenExpiry(token) {
 }
 
 export function AuthProvider({ children }) {
-  const [isLoading, setIsLoading] = useState(!isMock);
+  const initialCachedUser = !isMock ? readCachedUser() : null;
+  const [isLoading, setIsLoading] = useState(!isMock && !initialCachedUser);
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     if (isMock) {
       try {
@@ -65,11 +90,10 @@ export function AuthProvider({ children }) {
         return true;
       }
     }
-    // In real mode, initial state is false until bootstrap resolves
-    return false;
+    return Boolean(initialCachedUser);
   });
 
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(initialCachedUser);
   const refreshTimerRef = useRef(null);
 
   /**
@@ -119,6 +143,7 @@ export function AuthProvider({ children }) {
     const unsubscribe = subscribeToLogout(() => {
       if (isMounted) {
         if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+        writeCachedUser(null);
         setIsAuthenticated(false);
         setUser(null);
       }
@@ -127,11 +152,13 @@ export function AuthProvider({ children }) {
     performBootstrap().then((bootstrapUser) => {
       if (!isMounted) return;
       if (bootstrapUser) {
+        writeCachedUser(bootstrapUser);
         setIsAuthenticated(true);
         setUser(bootstrapUser);
         // Schedule proactive refresh using the token already in memory
         scheduleTokenRefresh(getAccessToken());
       } else {
+        writeCachedUser(null);
         setIsAuthenticated(false);
         setUser(null);
       }
@@ -157,6 +184,7 @@ export function AuthProvider({ children }) {
     }
 
     const data = await loginUser(credentials);
+    writeCachedUser(data.user);
     setIsAuthenticated(true);
     setUser(data.user);
     setIsLoading(false);
@@ -175,6 +203,7 @@ export function AuthProvider({ children }) {
     }
 
     const data = await registerUser(userData);
+    writeCachedUser(data.user);
     setIsAuthenticated(true);
     setUser(data.user);
     setIsLoading(false);
@@ -187,6 +216,7 @@ export function AuthProvider({ children }) {
     }
 
     const data = await loginWithGoogleApi(payload);
+    writeCachedUser(data.user);
     setIsAuthenticated(true);
     setUser(data.user);
     setIsLoading(false);
@@ -211,6 +241,7 @@ export function AuthProvider({ children }) {
     try {
       await logoutUser();
     } finally {
+      writeCachedUser(null);
       broadcastLogout();
       setIsAuthenticated(false);
       setUser(null);
