@@ -342,7 +342,7 @@ class AiServiceClient {
     return this._request(workspaceId, "/evaluate", {
       method: "POST",
       body: payload,
-      timeoutMs: 60000,
+      timeoutMs: 120000,
       maxRetries: 1,
     });
   }

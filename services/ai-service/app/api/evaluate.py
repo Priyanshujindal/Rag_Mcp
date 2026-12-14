@@ -1,17 +1,22 @@
 """
 app/api/evaluate.py
 ===================
-POST /evaluate endpoint for RAG retrieval & generation benchmarking (Stage 5).
+POST /evaluate endpoint for end-to-end RAG retrieval & generation benchmarking.
 Computes:
   - Hit Rate @ K
   - Mean Reciprocal Rank (MRR)
-  - LLM / grounded Faithfulness score
-  - Answer Relevance score
+  - LLM-as-a-Judge (with heuristic fallback) Faithfulness score
+  - LLM-as-a-Judge (with heuristic fallback) Answer Relevance score
+Supports:
+  - Auto-generating KB-specific Q&A pairs from indexed chunks
+  - Custom inline query pairs or JSON datasets
+  - Concurrent evaluation execution
 Persists comprehensive JSON run reports to evals/reports/.
 """
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 import json
 import re
@@ -24,6 +29,8 @@ from pydantic import BaseModel, Field
 from app.core.config import get_settings
 from app.core.logging import logger
 from app.core.tenant import require_workspace_id, verify_internal_key
+from app.llm.router import get_llm_provider
+from app.rag.prompt_builder import ChatMessage
 from app.rag.retriever import Retriever
 from app.rag.vector_store import get_vector_store
 from app.schemas.retrieval import RankedChunk
@@ -49,11 +56,20 @@ class EvaluateRequest(BaseModel):
     queries: Optional[List[EvalQueryItem]] = Field(default=None, description="Inline query pairs if not reading from file")
     top_k: int = Field(default=5, ge=1, le=20)
     strategy: str = Field(default="auto")
+    model: Optional[str] = Field(default=None, description="Target LLM model for answer generation & judging")
+    provider: Optional[str] = Field(default=None, description="Optional explicit LLM provider")
+    auto_generate_queries: bool = Field(
+        default=False,
+        description="When true and no inline queries are supplied, generate Q&A pairs from KB chunks",
+    )
 
 
 class EvalQueryResult(BaseModel):
     id: str
     question: str
+    ground_truth_answer: str = ""
+    generated_answer: str = ""
+    judge_reason: str = ""
     hit: bool
     first_hit_rank: Optional[int] = None
     reciprocal_rank: float = 0.0
@@ -75,7 +91,12 @@ class EvaluateResponse(BaseModel):
     results: List[EvalQueryResult]
 
 
-def _is_chunk_relevant(chunk: RankedChunk, expected_keywords: List[str], expected_title: Optional[str]) -> bool:
+def _is_chunk_relevant(
+    chunk: RankedChunk,
+    expected_keywords: List[str],
+    expected_title: Optional[str],
+    ground_truth: str = "",
+) -> bool:
     """Evaluates if a chunk is relevant to the query criteria."""
     text_lower = chunk.text.lower()
     title_lower = ((chunk.metadata or {}).get("title") or "").lower()
@@ -85,10 +106,16 @@ def _is_chunk_relevant(chunk: RankedChunk, expected_keywords: List[str], expecte
 
     if expected_keywords:
         matched = sum(1 for kw in expected_keywords if kw.lower() in text_lower or kw.lower() in title_lower)
-        # If at least half the keywords are found, consider it a hit
         threshold = max(1, len(expected_keywords) // 2)
         if matched >= threshold:
             return True
+
+    if not expected_keywords and not expected_title and ground_truth:
+        gt_words = _extract_clean_words(ground_truth)
+        if gt_words:
+            overlap = sum(1 for w in gt_words if w in text_lower)
+            if overlap >= max(1, len(gt_words) // 4):
+                return True
 
     return False
 
@@ -96,8 +123,10 @@ def _is_chunk_relevant(chunk: RankedChunk, expected_keywords: List[str], expecte
 def _extract_clean_words(text: str) -> set[str]:
     """Extract clean lowercase words > 2 chars, stripping punctuation."""
     words = re.findall(r"\b[a-zA-Z]{3,}\b", text.lower())
-    # filter common stopwords
-    stopwords = {"does", "what", "from", "with", "this", "that", "have", "were", "they", "will"}
+    stopwords = {
+        "does", "what", "from", "with", "this", "that", "have", "were",
+        "they", "will", "about", "which", "where", "when", "your", "into",
+    }
     return set(w for w in words if w not in stopwords)
 
 
@@ -115,7 +144,9 @@ def _compute_relevance_score(question: str, retrieved_chunks: List[RankedChunk])
 
 def _compute_faithfulness_score(ground_truth: str, retrieved_chunks: List[RankedChunk]) -> float:
     """Grounded overlap metric between ground-truth reference text and retrieved context."""
-    if not ground_truth or not retrieved_chunks:
+    if not retrieved_chunks:
+        return 0.0
+    if not ground_truth:
         return 0.5
     gt_words = _extract_clean_words(ground_truth)
     if not gt_words:
@@ -123,6 +154,221 @@ def _compute_faithfulness_score(ground_truth: str, retrieved_chunks: List[Ranked
     combined_text = " ".join(c.text.lower() for c in retrieved_chunks)
     found = sum(1 for w in gt_words if w in combined_text)
     return round(min(1.0, found / len(gt_words)), 3)
+
+
+async def _collect_llm_text(
+    llm: Any,
+    messages: List[ChatMessage],
+    system_prompt: str,
+    model: Optional[str],
+    temperature: float = 0.2,
+    max_tokens: int = 700,
+) -> str:
+    """Collect full non-thinking text output from a streaming LLM provider."""
+    parts: List[str] = []
+    async for chunk in llm.stream_chat(
+        messages=messages,
+        system_prompt=system_prompt,
+        model=model,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    ):
+        if chunk.delta:
+            parts.append(chunk.delta)
+    raw = "".join(parts)
+    # Strip <think>...</think> blocks if reasoning model emitted them
+    cleaned = re.sub(r"<think>[\s\S]*?</think>", "", raw).strip()
+    return cleaned
+
+
+def _extract_json_block(text: str) -> Any:
+    """Extract a JSON object or array from LLM output, tolerating markdown fences."""
+    stripped = text.strip()
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", stripped)
+    if fence_match:
+        stripped = fence_match.group(1).strip()
+    try:
+        return json.loads(stripped)
+    except Exception:
+        # Try locating first {..} or [..]
+        obj_match = re.search(r"(\{[\s\S]*\}|\[[\s\S]*\])", stripped)
+        if obj_match:
+            return json.loads(obj_match.group(1))
+        raise
+
+
+async def _auto_generate_kb_queries(
+    request: Request,
+    workspace_id: ObjectId,
+    kb_id: ObjectId,
+    model: Optional[str],
+    provider: Optional[str],
+    max_queries: int = 5,
+) -> List[EvalQueryItem]:
+    """Sample chunks from the target KB and generate domain-specific Q&A pairs."""
+    settings = get_settings()
+    client = getattr(request.app.state, "mongo_client", None)
+    if client is None:
+        return []
+
+    db = client[settings.MONGODB_DB_NAME]
+    cursor = (
+        db["chunks"]
+        .find(
+            {"workspaceId": workspace_id, "knowledgeBaseId": kb_id},
+            {"text": 1, "metadata": 1},
+        )
+        .limit(12)
+    )
+    docs = await cursor.to_list(length=12)
+    if not docs:
+        return []
+
+    # Pick up to 6 diverse non-empty chunks
+    sampled = [d for d in docs if (d.get("text") or "").strip()][:6]
+    if not sampled:
+        return []
+
+    context_blocks = []
+    for i, d in enumerate(sampled, start=1):
+        title = ((d.get("metadata") or {}).get("title") or f"Chunk {i}").strip()
+        snippet = (d.get("text") or "").strip()[:700]
+        context_blocks.append(f"[{i}] Title: {title}\n{snippet}")
+
+    try:
+        llm = get_llm_provider(model=model, provider=provider)
+        sys_prompt = (
+            "You are a RAG evaluation benchmark generator. "
+            "Given document excerpts from a Knowledge Base, generate factual test questions "
+            "that can be answered directly from those excerpts. "
+            "Return ONLY a valid JSON array of objects, each with keys: "
+            '"question", "ground_truth_answer", "expected_keywords" (array of 3-5 lowercase keywords from the text).'
+        )
+        user_msg = (
+            f"Generate {min(max_queries, len(sampled))} diverse, specific Q&A pairs from these excerpts:\n\n"
+            + "\n\n---\n\n".join(context_blocks)
+        )
+        raw = await asyncio.wait_for(
+            _collect_llm_text(
+                llm,
+                [ChatMessage(role="user", content=user_msg)],
+                sys_prompt,
+                model=model,
+                temperature=0.2,
+                max_tokens=1200,
+            ),
+            timeout=25.0,
+        )
+        parsed = _extract_json_block(raw)
+        if isinstance(parsed, list) and parsed:
+            items: List[EvalQueryItem] = []
+            for idx, entry in enumerate(parsed[:max_queries], start=1):
+                if not isinstance(entry, dict) or not entry.get("question"):
+                    continue
+                kws = entry.get("expected_keywords") or []
+                if isinstance(kws, str):
+                    kws = [k.strip() for k in kws.split(",") if k.strip()]
+                items.append(
+                    EvalQueryItem(
+                        id=f"kb_q{idx}",
+                        question=str(entry["question"]).strip(),
+                        ground_truth_answer=str(entry.get("ground_truth_answer") or "").strip(),
+                        expected_keywords=[str(k).strip().lower() for k in kws[:6] if str(k).strip()],
+                    )
+                )
+            if items:
+                return items
+    except Exception as exc:
+        logger.warning(f"LLM KB query generation failed, using extractive fallback: {exc}")
+
+    # Extractive fallback if LLM is unavailable
+    fallback_items: List[EvalQueryItem] = []
+    for idx, d in enumerate(sampled[:max_queries], start=1):
+        text = (d.get("text") or "").strip()
+        title = ((d.get("metadata") or {}).get("title") or "").strip()
+        words = sorted(_extract_clean_words(text), key=len, reverse=True)[:5]
+        first_sentence = re.split(r"(?<=[.!?])\s+", text)[0][:180]
+        q_subject = title if title else " ".join(words[:3])
+        fallback_items.append(
+            EvalQueryItem(
+                id=f"kb_q{idx}",
+                question=f"What does the knowledge base state about {q_subject}?",
+                ground_truth_answer=first_sentence,
+                expected_keywords=words,
+                expected_title=title or None,
+            )
+        )
+    return fallback_items
+
+
+async def _generate_and_judge_rag_answer(
+    llm: Any,
+    model: Optional[str],
+    question: str,
+    chunks: List[RankedChunk],
+    ground_truth: str,
+) -> tuple[str, Optional[float], Optional[float], str]:
+    """
+    Generate an answer from retrieved chunks and score Faithfulness + Relevance via LLM-as-a-Judge.
+    Returns (generated_answer, faithfulness, relevance, judge_reason).
+    """
+    if not chunks:
+        return (
+            "No relevant context was retrieved from the knowledge base.",
+            0.0,
+            0.0,
+            "No chunks retrieved for this query.",
+        )
+
+    context_text = "\n\n".join(
+        f"[{i}] {c.text[:900]}" for i, c in enumerate(chunks[:5], start=1)
+    )
+
+    gen_sys = (
+        "You are a factual RAG assistant. Answer the user's question using ONLY the provided context. "
+        "Be concise (2-4 sentences). If the context does not contain the answer, state that clearly."
+    )
+    gen_user = f"Context:\n{context_text}\n\nQuestion: {question}"
+    generated_answer = await asyncio.wait_for(
+        _collect_llm_text(
+            llm,
+            [ChatMessage(role="user", content=gen_user)],
+            gen_sys,
+            model=model,
+            temperature=0.1,
+            max_tokens=450,
+        ),
+        timeout=20.0,
+    )
+
+    judge_sys = (
+        "You are a strict RAG evaluator. Score the Generated Answer from 0.0 to 1.0 on two criteria:\n"
+        "1. faithfulness: Are ALL factual claims in the Generated Answer directly supported by the Retrieved Context (no hallucinations)?\n"
+        "2. relevance: Does the Generated Answer directly and completely address the Question?\n"
+        'Return ONLY valid JSON: {"faithfulness": 0.0, "relevance": 0.0, "reason": "brief 1-sentence justification"}'
+    )
+    judge_user = (
+        f"Question: {question}\n"
+        + (f"Reference Answer: {ground_truth}\n" if ground_truth else "")
+        + f"Retrieved Context:\n{context_text}\n\n"
+        + f"Generated Answer:\n{generated_answer}"
+    )
+    judge_raw = await asyncio.wait_for(
+        _collect_llm_text(
+            llm,
+            [ChatMessage(role="user", content=judge_user)],
+            judge_sys,
+            model=model,
+            temperature=0.0,
+            max_tokens=220,
+        ),
+        timeout=15.0,
+    )
+    parsed = _extract_json_block(judge_raw)
+    faith = max(0.0, min(1.0, float(parsed.get("faithfulness", 0.5))))
+    rel = max(0.0, min(1.0, float(parsed.get("relevance", 0.5))))
+    reason = str(parsed.get("reason") or "").strip()
+    return generated_answer, round(faith, 3), round(rel, 3), reason
 
 
 def _get_retriever(
@@ -146,13 +392,14 @@ def _get_retriever(
     response_model=EvaluateResponse,
     summary="Benchmark RAG retrieval and generation performance",
     description=(
-        "Executes a standardized evaluation dataset against the knowledge base, "
-        "calculating Hit Rate@k, MRR, Faithfulness, and Relevance metrics. "
+        "Executes an evaluation dataset (or auto-generated KB queries) against the knowledge base, "
+        "calculating Hit Rate@k, MRR, Faithfulness, and Answer Relevance metrics. "
         "Saves the report to evals/reports/."
     ),
 )
 async def evaluate_knowledge_base(
     body: EvaluateRequest,
+    request: Request,
     _key: str = Depends(verify_internal_key),
     ws_id: ObjectId = Depends(require_workspace_id),
     retriever: Retriever = Depends(_get_retriever),
@@ -165,13 +412,23 @@ async def evaluate_knowledge_base(
         )
     kb_id = ObjectId(body.knowledgeBaseId)
 
-    # 1. Load dataset
+    # 1. Load dataset (inline > auto-generated from KB > dataset file)
     query_items: List[EvalQueryItem] = []
     dataset_name = body.dataset_name or "inline"
     if body.queries:
         query_items = body.queries
-    else:
-        dataset_path = DATASETS_DIR / dataset_name
+    elif body.auto_generate_queries:
+        dataset_name = "kb-auto-generated"
+        query_items = await _auto_generate_kb_queries(
+            request=request,
+            workspace_id=workspace_id,
+            kb_id=kb_id,
+            model=body.model,
+            provider=body.provider,
+        )
+
+    if not query_items and not body.queries:
+        dataset_path = DATASETS_DIR / (body.dataset_name or "qa-pairs.json")
         if not dataset_path.exists():
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -194,52 +451,80 @@ async def evaluate_knowledge_base(
             detail={"code": "EMPTY_DATASET", "message": "No query items to evaluate"},
         )
 
-    # 2. Run retrieval for each query item
-    eval_results: List[EvalQueryResult] = []
-    total_hits = 0
-    sum_rr = 0.0
-    sum_faithfulness = 0.0
-    sum_relevance = 0.0
+    # Optional LLM provider for end-to-end RAG generation + LLM-as-a-judge
+    llm_provider = None
+    try:
+        llm_provider = get_llm_provider(model=body.model, provider=body.provider)
+    except Exception as exc:
+        logger.info(f"LLM judge unavailable, using heuristic scoring fallback: {exc}")
 
-    for item in query_items:
-        try:
-            res = await retriever.retrieve(
-                workspace_id=workspace_id,
-                kb_id=kb_id,
-                query=item.question,
-                top_n=body.top_k * 2,
-                top_k=body.top_k,
-                strategy=body.strategy,
-            )
-            chunks = res.results
-        except Exception as exc:
-            logger.warning(f"Evaluation query {item.id} failed: {exc}")
-            chunks = []
+    # 2. Evaluate queries concurrently (bounded concurrency)
+    sem = asyncio.Semaphore(4)
 
-        # Find first rank of relevant chunk
-        first_hit_rank: Optional[int] = None
-        hit = False
-        for rank, chunk in enumerate(chunks, start=1):
-            if _is_chunk_relevant(chunk, item.expected_keywords, item.expected_title):
-                first_hit_rank = rank
+    async def _eval_single(item: EvalQueryItem) -> tuple[EvalQueryResult, bool, float]:
+        async with sem:
+            try:
+                res = await retriever.retrieve(
+                    workspace_id=workspace_id,
+                    kb_id=kb_id,
+                    query=item.question,
+                    top_n=body.top_k * 2,
+                    top_k=body.top_k,
+                    strategy=body.strategy,
+                )
+                chunks = res.results
+            except Exception as exc:
+                logger.warning(f"Evaluation query {item.id} failed: {exc}")
+                chunks = []
+
+            first_hit_rank: Optional[int] = None
+            hit = False
+            for rank, chunk in enumerate(chunks, start=1):
+                if _is_chunk_relevant(
+                    chunk,
+                    item.expected_keywords,
+                    item.expected_title,
+                    ground_truth=item.ground_truth_answer,
+                ):
+                    first_hit_rank = rank
+                    hit = True
+                    break
+
+            # If no explicit keywords/title/ground_truth were provided, treat non-empty retrieval as a hit
+            if not hit and chunks and not item.expected_keywords and not item.expected_title and not item.ground_truth_answer:
                 hit = True
-                break
+                first_hit_rank = 1
 
-        rr = (1.0 / first_hit_rank) if first_hit_rank else 0.0
-        if hit:
-            total_hits += 1
-        sum_rr += rr
+            rr = (1.0 / first_hit_rank) if first_hit_rank else 0.0
 
-        faithfulness = _compute_faithfulness_score(item.ground_truth_answer, chunks)
-        relevance = _compute_relevance_score(item.question, chunks)
+            generated_answer = ""
+            judge_reason = ""
+            faithfulness: Optional[float] = None
+            relevance: Optional[float] = None
 
-        sum_faithfulness += faithfulness
-        sum_relevance += relevance
+            if llm_provider is not None:
+                try:
+                    generated_answer, faithfulness, relevance, judge_reason = await _generate_and_judge_rag_answer(
+                        llm=llm_provider,
+                        model=body.model,
+                        question=item.question,
+                        chunks=chunks,
+                        ground_truth=item.ground_truth_answer,
+                    )
+                except Exception as judge_exc:
+                    logger.warning(f"LLM judge failed for {item.id}, falling back to heuristic: {judge_exc}")
 
-        eval_results.append(
-            EvalQueryResult(
+            if faithfulness is None:
+                faithfulness = _compute_faithfulness_score(item.ground_truth_answer, chunks)
+            if relevance is None:
+                relevance = _compute_relevance_score(item.question, chunks)
+
+            result = EvalQueryResult(
                 id=item.id,
                 question=item.question,
+                ground_truth_answer=item.ground_truth_answer,
+                generated_answer=generated_answer,
+                judge_reason=judge_reason,
                 hit=hit,
                 first_hit_rank=first_hit_rank,
                 reciprocal_rank=round(rr, 3),
@@ -247,7 +532,14 @@ async def evaluate_knowledge_base(
                 relevance_score=relevance,
                 retrieved_chunk_ids=[c.chunkId for c in chunks],
             )
-        )
+            return result, hit, rr
+
+    outcomes = await asyncio.gather(*(_eval_single(item) for item in query_items))
+    eval_results: List[EvalQueryResult] = [o[0] for o in outcomes]
+    total_hits = sum(1 for o in outcomes if o[1])
+    sum_rr = sum(o[2] for o in outcomes)
+    sum_faithfulness = sum(r.faithfulness_score for r in eval_results)
+    sum_relevance = sum(r.relevance_score for r in eval_results)
 
     num_q = len(query_items)
     hit_rate = round(total_hits / num_q, 3)

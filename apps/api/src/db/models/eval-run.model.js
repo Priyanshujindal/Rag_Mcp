@@ -6,6 +6,8 @@ const evalSampleSchema = new mongoose.Schema(
     id: { type: String },
     question: { type: String, required: true },
     groundTruth: { type: String, default: "" },
+    generatedAnswer: { type: String, default: "" },
+    judgeReason: { type: String, default: "" },
     hit: { type: Boolean, default: false },
     firstHitRank: { type: Number, default: null },
     faithfulnessScore: { type: Number, default: 0 },

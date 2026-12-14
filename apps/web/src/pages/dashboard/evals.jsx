@@ -61,7 +61,8 @@ export default function EvalsPage() {
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState(null);
   const [selectedKbId, setSelectedKbId] = useState("");
-  const [selectedSuite, setSelectedSuite] = useState("Golden Q&A Benchmark (Curated)");
+  const [selectedSuite, setSelectedSuite] = useState("Auto-Generated from KB (Recommended)");
+  const [customQueriesText, setCustomQueriesText] = useState("");
   const [selectedModel, setSelectedModel] = useState("gemini-3.8-flash");
   const [topK, setTopK] = useState(5);
 
@@ -112,6 +113,27 @@ export default function EvalsPage() {
     const activeKb = knowledgeBases.find((k) => k.id === selectedKbId);
     const kbName = activeKb ? activeKb.name : "Active Knowledge Base";
 
+    let parsedQueries;
+    if (selectedSuite === "Custom Q&A Pairs") {
+      const lines = customQueriesText
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length === 0) {
+        setRunError("Please enter at least one custom question (one per line).");
+        setRunning(false);
+        return;
+      }
+      parsedQueries = lines.map((line, idx) => {
+        const [qPart, truthPart] = line.split("|").map((s) => s.trim());
+        return {
+          id: `custom_q${idx + 1}`,
+          question: qPart,
+          ground_truth_answer: truthPart || "",
+        };
+      });
+    }
+
     try {
       const result = await runEvaluation({
         knowledgeBaseId: selectedKbId,
@@ -119,6 +141,8 @@ export default function EvalsPage() {
         testSuite: selectedSuite,
         model: selectedModel,
         topK: Number(topK) || 5,
+        autoGenerateQueries: selectedSuite !== "Custom Q&A Pairs",
+        ...(parsedQueries ? { queries: parsedQueries } : {}),
       });
 
       // Update local runs state
@@ -469,11 +493,31 @@ export default function EvalsPage() {
                   onChange={(e) => setSelectedSuite(e.target.value)}
                   disabled={running}
                 >
-                  <option value="Golden Q&A Benchmark (Curated)">Golden Q&A Benchmark (Curated 10 Samples)</option>
+                  <option value="Auto-Generated from KB (Recommended)">Auto-Generated from KB (Recommended)</option>
+                  <option value="Custom Q&A Pairs">Custom Q&A Pairs (Enter Your Own)</option>
+                  <option value="Golden Q&A Benchmark (Curated)">Golden Q&A Benchmark (Curated)</option>
                   <option value="Fact Extraction & Grounding Suite">Fact Extraction & Grounding Suite</option>
                   <option value="Adversarial / Hallucination Stress-Test">Adversarial & Distractor Stress-Test</option>
                 </select>
               </div>
+
+              {selectedSuite === "Custom Q&A Pairs" && (
+                <div className="eval-field-group">
+                  <label className="eval-label">Custom Questions (one per line)</label>
+                  <textarea
+                    className="eval-select"
+                    rows={4}
+                    style={{ resize: "vertical", fontFamily: "inherit" }}
+                    placeholder={"What is the refund window? | 30 days\nWho is the author of the document?"}
+                    value={customQueriesText}
+                    onChange={(e) => setCustomQueriesText(e.target.value)}
+                    disabled={running}
+                  />
+                  <span className="eval-hint">
+                    Optional: add expected answer after <code>|</code> (e.g. <code>Question | Expected Answer</code>).
+                  </span>
+                </div>
+              )}
 
               <div className="eval-form-row">
                 <div className="eval-field-group" style={{ flex: 1 }}>
@@ -696,6 +740,18 @@ export default function EvalsPage() {
                         {sample.groundTruth && (
                           <div className="eval-sample-truth">
                             <strong>Expected Ground Truth:</strong> {sample.groundTruth}
+                          </div>
+                        )}
+
+                        {sample.generatedAnswer && (
+                          <div className="eval-sample-truth">
+                            <strong>Generated RAG Answer:</strong> {sample.generatedAnswer}
+                          </div>
+                        )}
+
+                        {sample.judgeReason && (
+                          <div className="eval-sample-truth">
+                            <strong>Judge Assessment:</strong> {sample.judgeReason}
                           </div>
                         )}
 

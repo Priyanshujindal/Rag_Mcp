@@ -112,9 +112,11 @@ router.post("/run", authenticate, tenantGuard, async (req, res, next) => {
   try {
     const {
       knowledgeBaseId,
-      testSuite = "RAG Golden Q&A Benchmark",
+      testSuite = "Auto-Generated from KB (Recommended)",
       model = "gemini-3.8-flash",
+      provider,
       queries,
+      autoGenerateQueries,
       top_k = 5,
       strategy = "auto",
     } = req.body;
@@ -147,13 +149,18 @@ router.post("/run", authenticate, tenantGuard, async (req, res, next) => {
       status: "RUNNING",
     });
 
-    const evalQueries = Array.isArray(queries) && queries.length > 0 ? queries : DEFAULT_BENCHMARK_QUERIES;
+    const hasCustomQueries = Array.isArray(queries) && queries.length > 0;
+    const shouldAutoGenerate =
+      typeof autoGenerateQueries === "boolean" ? autoGenerateQueries : !hasCustomQueries;
 
     try {
       // 2. Call AI service to benchmark retrieval and answer generation
       const aiResponse = await aiClient.evaluate(workspaceId.toString(), {
         knowledgeBaseId,
-        queries: evalQueries,
+        ...(hasCustomQueries ? { queries } : {}),
+        auto_generate_queries: shouldAutoGenerate,
+        model,
+        ...(provider ? { provider } : {}),
         top_k: Number(top_k),
         strategy,
       });
@@ -164,7 +171,9 @@ router.post("/run", authenticate, tenantGuard, async (req, res, next) => {
         return {
           id: item.id,
           question: item.question,
-          groundTruth: "",
+          groundTruth: item.ground_truth_answer || "",
+          generatedAnswer: item.generated_answer || "",
+          judgeReason: item.judge_reason || "",
           hit: Boolean(item.hit),
           firstHitRank: item.first_hit_rank || null,
           faithfulnessScore: item.faithfulness_score || 0,
