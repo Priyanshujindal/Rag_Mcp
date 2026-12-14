@@ -82,6 +82,7 @@ export function ChatHeader({
   setChatMode,
   conversationId,
   conversations = [],
+  totalConversations = null,
   selectConversation,
   newConversation,
   deleteConversation,
@@ -568,7 +569,7 @@ export function ChatHeader({
             title="Chat History"
           >
             <History size={16} />
-            <span>History ({conversations.length})</span>
+            <span>History ({totalConversations ?? conversations.length})</span>
           </button>
 
           {historyOpen && (

@@ -29,6 +29,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
   });
   const [conversationId, setConversationId] = useState(null);
   const [conversations, setConversations] = useState([]);
+  const [totalConversations, setTotalConversations] = useState(null);
   const [isLoadingConversations, setIsLoadingConversations] = useState(false);
   const [isLoadingConversation, setIsLoadingConversation] = useState(false);
   const [attachedFiles, setAttachedFiles] = useState([]);
@@ -93,8 +94,12 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
   const loadConversations = useCallback(async () => {
     try {
       setIsLoadingConversations(true);
-      const res = await api.get("/conversations?limit=30");
-      setConversations(res?.items || []);
+      const res = await api.get("/conversations?limit=100");
+      const items = res?.items || [];
+      setConversations(items);
+      setTotalConversations(
+        typeof res?.pagination?.total === "number" ? res.pagination.total : items.length
+      );
     } catch (err) {
       console.warn("Failed to load conversations:", err);
     } finally {
@@ -226,6 +231,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
     try {
       await api.delete(`/conversations/${id}`);
       setConversations((prev) => prev.filter((c) => (c.id || c._id) !== id));
+      setTotalConversations((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
       window.dispatchEvent(new CustomEvent("rag:conversations-changed"));
       if (conversationId === id) {
         newConversation();
@@ -345,6 +351,9 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
           setConversations((prev) => {
             const exists = prev.some((c) => (c.id || c._id) === newConvId);
             if (!exists) {
+              setTotalConversations((total) =>
+                typeof total === "number" ? total + 1 : prev.length + 1
+              );
               return [
                 {
                   id: newConvId,
@@ -762,6 +771,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
     setChatMode,
     conversationId,
     conversations,
+    totalConversations,
     isLoadingConversations,
     isLoadingConversation,
     selectConversation,

@@ -73,7 +73,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
   const loadRecents = useCallback(async () => {
     try {
       setLoadingRecents(true);
-      const data = await api.get("/conversations?limit=30");
+      const data = await api.get("/conversations?limit=100");
       if (data && Array.isArray(data.items)) {
         setRecents(data.items);
       } else if (Array.isArray(data)) {

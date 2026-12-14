@@ -130,6 +130,7 @@ export default function ChatCanvas() {
     setChatMode,
     conversationId,
     conversations,
+    totalConversations,
     selectConversation,
     newConversation,
     deleteConversation,
@@ -211,6 +212,7 @@ export default function ChatCanvas() {
         setChatMode={setChatMode}
         conversationId={conversationId}
         conversations={conversations}
+        totalConversations={totalConversations}
         selectConversation={selectConversation}
         newConversation={newConversation}
         deleteConversation={deleteConversation}
