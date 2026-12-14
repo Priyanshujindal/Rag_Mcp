@@ -230,9 +230,9 @@ async def _auto_generate_kb_queries(
             {"workspaceId": workspace_id, "knowledgeBaseId": kb_id},
             {"text": 1, "metadata": 1},
         )
-        .limit(12)
+        .limit(40)
     )
-    docs = await cursor.to_list(length=12)
+    docs = await cursor.to_list(length=40)
     if not docs:
         docs = await (
             db["chunks"]
@@ -240,81 +240,100 @@ async def _auto_generate_kb_queries(
                 {"workspaceId": str(workspace_id), "knowledgeBaseId": str(kb_id)},
                 {"text": 1, "metadata": 1},
             )
-            .limit(12)
-            .to_list(length=12)
+            .limit(40)
+            .to_list(length=40)
         )
     if not docs:
         return []
 
-    # Pick up to 6 diverse non-empty chunks
-    sampled = [d for d in docs if (d.get("text") or "").strip()][:6]
-    if not sampled:
+    # Pick up to 6 diverse non-empty chunks across the fetched slice
+    non_empty = [d for d in docs if (d.get("text") or "").strip()]
+    if not non_empty:
         return []
+    step = max(1, len(non_empty) // 6)
+    sampled = non_empty[::step][:6]
 
     context_blocks = []
-    for i, d in enumerate(sampled, start=1):
+    for i, d in enumerate(sampled[:5], start=1):
         title = ((d.get("metadata") or {}).get("title") or f"Chunk {i}").strip()
-        snippet = (d.get("text") or "").strip()[:700]
+        snippet = (d.get("text") or "").strip()[:450]
         context_blocks.append(f"[{i}] Title: {title}\n{snippet}")
 
-    try:
-        llm = get_llm_provider(model=model, provider=provider)
-        sys_prompt = (
-            "You are a RAG evaluation benchmark generator. "
-            "Given document excerpts from a Knowledge Base, generate factual test questions "
-            "that can be answered directly from those excerpts. "
-            "Return ONLY a valid JSON array of objects, each with keys: "
-            '"question", "ground_truth_answer", "expected_keywords" (array of 3-5 lowercase keywords from the text).'
-        )
-        user_msg = (
-            f"Generate {min(max_queries, len(sampled))} diverse, specific Q&A pairs from these excerpts:\n\n"
-            + "\n\n---\n\n".join(context_blocks)
-        )
-        raw = await asyncio.wait_for(
-            _collect_llm_text(
-                llm,
-                [ChatMessage(role="user", content=user_msg)],
-                sys_prompt,
-                model=model,
-                temperature=0.2,
-                max_tokens=1200,
-            ),
-            timeout=25.0,
-        )
-        parsed = _extract_json_block(raw)
-        if isinstance(parsed, list) and parsed:
-            items: List[EvalQueryItem] = []
-            for idx, entry in enumerate(parsed[:max_queries], start=1):
-                if not isinstance(entry, dict) or not entry.get("question"):
-                    continue
-                kws = entry.get("expected_keywords") or []
-                if isinstance(kws, str):
-                    kws = [k.strip() for k in kws.split(",") if k.strip()]
-                items.append(
-                    EvalQueryItem(
-                        id=f"kb_q{idx}",
-                        question=str(entry["question"]).strip(),
-                        ground_truth_answer=str(entry.get("ground_truth_answer") or "").strip(),
-                        expected_keywords=[str(k).strip().lower() for k in kws[:6] if str(k).strip()],
-                    )
-                )
-            if items:
-                return items
-    except Exception as exc:
-        logger.warning(f"LLM KB query generation failed, using extractive fallback: {exc}")
+    sys_prompt = (
+        "You are a RAG evaluation benchmark generator. "
+        "Given document excerpts from a Knowledge Base, generate factual test questions "
+        "that can be answered directly from those excerpts. "
+        "Return ONLY a valid JSON array of objects, each with keys: "
+        '"question", "ground_truth_answer", "expected_keywords" (array of 3-5 lowercase keywords from the text).'
+    )
+    user_msg = (
+        f"Generate {min(max_queries, len(context_blocks))} diverse, specific Q&A pairs from these excerpts:\n\n"
+        + "\n\n---\n\n".join(context_blocks)
+    )
 
-    # Extractive fallback if LLM is unavailable
+    candidate_models: List[tuple[Optional[str], Optional[str]]] = [(model, provider)]
+    if settings.GROQ_API_KEY and provider != "groq":
+        candidate_models.append(("qwen/qwen3.8-27b", "groq"))
+    if settings.CLOUDFLARE_API_TOKEN and settings.CLOUDFLARE_ACCOUNT_ID and provider != "cloudflare":
+        candidate_models.append(("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "cloudflare"))
+
+    for cand_model, cand_provider in candidate_models:
+        try:
+            llm = get_llm_provider(model=cand_model, provider=cand_provider)
+            raw = await asyncio.wait_for(
+                _collect_llm_text(
+                    llm,
+                    [ChatMessage(role="user", content=user_msg)],
+                    sys_prompt,
+                    model=cand_model,
+                    temperature=0.2,
+                    max_tokens=1000,
+                ),
+                timeout=30.0,
+            )
+            parsed = _extract_json_block(raw)
+            if isinstance(parsed, list) and parsed:
+                items: List[EvalQueryItem] = []
+                for idx, entry in enumerate(parsed[:max_queries], start=1):
+                    if not isinstance(entry, dict) or not entry.get("question"):
+                        continue
+                    kws = entry.get("expected_keywords") or []
+                    if isinstance(kws, str):
+                        kws = [k.strip() for k in kws.split(",") if k.strip()]
+                    items.append(
+                        EvalQueryItem(
+                            id=f"kb_q{idx}",
+                            question=str(entry["question"]).strip(),
+                            ground_truth_answer=str(entry.get("ground_truth_answer") or "").strip(),
+                            expected_keywords=[str(k).strip().lower() for k in kws[:6] if str(k).strip()],
+                        )
+                    )
+                if items:
+                    return items
+        except Exception as exc:
+            logger.warning(f"LLM KB query generation failed on {cand_model or 'default'}: {exc}")
+
+    # Extractive fallback if LLM is unavailable — build distinct per-chunk questions
     fallback_items: List[EvalQueryItem] = []
+    seen_questions: set[str] = set()
     for idx, d in enumerate(sampled[:max_queries], start=1):
         text = (d.get("text") or "").strip()
         title = ((d.get("metadata") or {}).get("title") or "").strip()
         words = sorted(_extract_clean_words(text), key=len, reverse=True)[:5]
         first_sentence = re.split(r"(?<=[.!?])\s+", text)[0][:180]
-        q_subject = title if title else " ".join(words[:3])
+        topic_phrase = ", ".join(words[:3]) if words else f"section {idx}"
+        q_text = (
+            f"Regarding {title}, what does the documentation explain about {topic_phrase}?"
+            if title
+            else f"What does the knowledge base explain about {topic_phrase}?"
+        )
+        if q_text in seen_questions:
+            q_text = f"In part {idx} of {title or 'the knowledge base'}, what is explained about {topic_phrase}?"
+        seen_questions.add(q_text)
         fallback_items.append(
             EvalQueryItem(
                 id=f"kb_q{idx}",
-                question=f"What does the knowledge base state about {q_subject}?",
+                question=q_text,
                 ground_truth_answer=first_sentence,
                 expected_keywords=words,
                 expected_title=title or None,

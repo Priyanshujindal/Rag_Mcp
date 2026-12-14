@@ -1,0 +1,58 @@
+{
+  "timestamp": "2026-12-14T08:29:04.570662+00:00",
+  "dataset": "qa-pairs.json",
+  "knowledgeBaseId": "6b1fa8cfe9511e93dace72f6",
+  "total_queries": 3,
+  "hit_rate_at_k": 0.333,
+  "mrr": 0.333,
+  "avg_faithfulness": 0.217,
+  "avg_relevance": 0.133,
+  "report_file": "C:\\Users\\DELL\\OneDrive\\Desktop\\Rag_Mcp\\services\\ai-service\\evals\\reports\\eval_1797236944.json",
+  "results": [
+    {
+      "id": "qa-001",
+      "question": "What is the primary function of chlorophyll in photosynthesis?",
+      "ground_truth_answer": "Chlorophyll absorbs sunlight/solar radiation to convert carbon dioxide and water into glucose and oxygen.",
+      "generated_answer": "",
+      "judge_reason": "",
+      "hit": true,
+      "first_hit_rank": 1,
+      "reciprocal_rank": 1.0,
+      "faithfulness_score": 0.5,
+      "relevance_score": 0.4,
+      "retrieved_chunk_ids": [
+        "6b1fa8cfe9511e93dace72f7"
+      ]
+    },
+    {
+      "id": "qa-002",
+      "question": "How are customer refund requests handled?",
+      "ground_truth_answer": "Refund requests are processed within 5 business days back to the original payment method upon return confirmation.",
+      "generated_answer": "",
+      "judge_reason": "",
+      "hit": false,
+      "first_hit_rank": null,
+      "reciprocal_rank": 0.0,
+      "faithfulness_score": 0.067,
+      "relevance_score": 0.0,
+      "retrieved_chunk_ids": [
+        "6b1fa8cfe9511e93dace72f7"
+      ]
+    },
+    {
+      "id": "qa-003",
+      "question": "What authentication header is required for internal service calls?",
+      "ground_truth_answer": "The X-Internal-Key header matching the shared secret is required for all internal API requests.",
+      "generated_answer": "",
+      "judge_reason": "",
+      "hit": false,
+      "first_hit_rank": null,
+      "reciprocal_rank": 0.0,
+      "faithfulness_score": 0.083,
+      "relevance_score": 0.0,
+      "retrieved_chunk_ids": [
+        "6b1fa8cfe9511e93dace72f7"
+      ]
+    }
+  ]
+}
