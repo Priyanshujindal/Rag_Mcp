@@ -110,7 +110,7 @@ router.get("/:id", authenticate, tenantGuard, async (req, res, next) => {
  */
 router.post("/generate-questions", authenticate, tenantGuard, async (req, res, next) => {
   try {
-    const { knowledgeBaseId, model = "gemini-3.8-flash", provider, max_queries = 5 } = req.body;
+    const { knowledgeBaseId, model = "gemini-3.5-flash-lite", provider, max_queries = 5 } = req.body;
 
     let workspaceId = req.workspaceId || req.headers["x-workspace-id"];
     if (!workspaceId && req.user?.id) {
@@ -153,7 +153,7 @@ router.post("/run", authenticate, tenantGuard, async (req, res, next) => {
     const {
       knowledgeBaseId,
       testSuite = "Auto-Generated from KB (Recommended)",
-      model = "gemini-3.8-flash",
+      model = "gemini-3.5-flash-lite",
       provider,
       queries,
       autoGenerateQueries,

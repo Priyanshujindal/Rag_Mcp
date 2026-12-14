@@ -271,10 +271,17 @@ async def _auto_generate_kb_queries(
         + "\n\n---\n\n".join(context_blocks)
     )
 
-    candidate_models: List[tuple[Optional[str], Optional[str]]] = [(model, provider)]
-    if settings.GROQ_API_KEY and provider != "groq":
+    candidate_models: List[tuple[Optional[str], Optional[str]]] = []
+    # Prefer fast, reliable providers first for KB question generation when default/slow Gemini is passed
+    if settings.GROQ_API_KEY and (not model or model == "gemini-3.8-flash"):
         candidate_models.append(("qwen/qwen3.8-27b", "groq"))
-    if settings.CLOUDFLARE_API_TOKEN and settings.CLOUDFLARE_ACCOUNT_ID and provider != "cloudflare":
+    if settings.CLOUDFLARE_API_TOKEN and settings.CLOUDFLARE_ACCOUNT_ID and (not model or model == "gemini-3.8-flash"):
+        candidate_models.append(("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "cloudflare"))
+
+    candidate_models.append((model, provider))
+    if settings.GROQ_API_KEY and ("qwen/qwen3.8-27b", "groq") not in candidate_models:
+        candidate_models.append(("qwen/qwen3.8-27b", "groq"))
+    if settings.CLOUDFLARE_API_TOKEN and settings.CLOUDFLARE_ACCOUNT_ID and ("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "cloudflare") not in candidate_models:
         candidate_models.append(("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "cloudflare"))
 
     for cand_model, cand_provider in candidate_models:
@@ -289,7 +296,7 @@ async def _auto_generate_kb_queries(
                     temperature=0.2,
                     max_tokens=1000,
                 ),
-                timeout=30.0,
+                timeout=12.0,
             )
             parsed = _extract_json_block(raw)
             if isinstance(parsed, list) and parsed:

@@ -66,7 +66,7 @@ export default function EvalsPage() {
   const [customQueriesText, setCustomQueriesText] = useState("");
   const [humanQaItems, setHumanQaItems] = useState([]);
   const [generatingQuestions, setGeneratingQuestions] = useState(false);
-  const [selectedModel, setSelectedModel] = useState("gemini-3.8-flash");
+  const [selectedModel, setSelectedModel] = useState("gemini-3.5-flash-lite");
   const [topK, setTopK] = useState(5);
 
   // Inspector drawer state
