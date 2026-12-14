@@ -234,6 +234,16 @@ async def _auto_generate_kb_queries(
     )
     docs = await cursor.to_list(length=12)
     if not docs:
+        docs = await (
+            db["chunks"]
+            .find(
+                {"workspaceId": str(workspace_id), "knowledgeBaseId": str(kb_id)},
+                {"text": 1, "metadata": 1},
+            )
+            .limit(12)
+            .to_list(length=12)
+        )
+    if not docs:
         return []
 
     # Pick up to 6 diverse non-empty chunks
@@ -429,7 +439,7 @@ async def generate_eval_questions(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={
                 "code": "NO_KB_CHUNKS",
-                "message": "No indexed chunks found for this Knowledge Base to generate questions from.",
+                "message": "No indexed chunks found for this Knowledge Base. Please upload or crawl a document first.",
             },
         )
     return GenerateQuestionsResponse(

@@ -130,7 +130,8 @@ router.post("/generate-questions", authenticate, tenantGuard, async (req, res, n
       throw AppError.notFound("Knowledge Base not found");
     }
 
-    const result = await aiClient.generateEvalQuestions(workspaceId.toString(), {
+    const effectiveWorkspaceId = (kb.workspaceId || workspaceId).toString();
+    const result = await aiClient.generateEvalQuestions(effectiveWorkspaceId, {
       knowledgeBaseId,
       model,
       ...(provider ? { provider } : {}),
@@ -192,9 +193,10 @@ router.post("/run", authenticate, tenantGuard, async (req, res, next) => {
     const shouldAutoGenerate =
       typeof autoGenerateQueries === "boolean" ? autoGenerateQueries : !hasCustomQueries;
 
+    const effectiveWorkspaceId = (kb.workspaceId || workspaceId).toString();
     try {
       // 2. Call AI service to benchmark retrieval and answer generation
-      const aiResponse = await aiClient.evaluate(workspaceId.toString(), {
+      const aiResponse = await aiClient.evaluate(effectiveWorkspaceId, {
         knowledgeBaseId,
         ...(hasCustomQueries ? { queries } : {}),
         auto_generate_queries: shouldAutoGenerate,

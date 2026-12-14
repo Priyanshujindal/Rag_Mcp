@@ -74,8 +74,15 @@ class AiServiceClient {
           // Response was not JSON
         }
 
-        const errorMessage = errorData?.error?.message || `AI service returned HTTP ${res.status}`;
-        const errorCode = errorData?.error?.code || `AI_SERVICE_${res.status}`;
+        const detail = errorData?.detail;
+        const errorMessage =
+          errorData?.error?.message ||
+          (typeof detail === "string" ? detail : detail?.message) ||
+          `AI service returned HTTP ${res.status}`;
+        const errorCode =
+          errorData?.error?.code ||
+          (typeof detail === "object" ? detail?.code : null) ||
+          `AI_SERVICE_${res.status}`;
 
         // Retry on 502/503/504 or network errors if retries remain
         if (attempt < maxRetries && [502, 503, 504].includes(res.status)) {
