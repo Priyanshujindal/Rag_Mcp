@@ -472,6 +472,27 @@ export function heuristicToolMatch(message, tools) {
         continue;
       }
 
+      // Prevent external write/create/send tools (e.g. google_drive_create_file) from hijacking
+      // local file/PDF requests unless the user explicitly mentioned that app or tool.
+      const isExternalMutatingTool =
+        /^(google_drive|gmail|slack|notion|github|linear|google_calendar)_/.test(tName) &&
+        /(create|send|post|delete|update|upload|append)/.test(tName);
+      if (isExternalMutatingTool && !explicitToolMention && !explicitServerMention) {
+        const appAliases = {
+          google_drive: /\b(google drive|gdrive|drive)\b/i,
+          gmail: /\b(gmail|email|mail|inbox)\b/i,
+          slack: /\bslack\b/i,
+          notion: /\bnotion\b/i,
+          github: /\bgithub\b/i,
+          linear: /\blinear\b/i,
+          google_calendar: /\b(calendar|meeting|schedule|event)\b/i,
+        };
+        const prefix = Object.keys(appAliases).find((p) => tName.startsWith(p));
+        if (prefix && !appAliases[prefix].test(q)) {
+          continue;
+        }
+      }
+
       const toolTokens = new Set([
         ...tokenizeKeywords(t.name),
         ...tokenizeKeywords(t.originalName),

@@ -48,7 +48,16 @@ export function decryptToken(encryptedText) {
   const authTag = Buffer.from(authTagHex, "hex");
   const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
   decipher.setAuthTag(authTag);
-  let decrypted = decipher.update(encrypted, "hex", "utf8");
-  decrypted += decipher.final("utf8");
-  return decrypted;
+  try {
+    let decrypted = decipher.update(encrypted, "hex", "utf8");
+    decrypted += decipher.final("utf8");
+    return decrypted;
+  } catch (err) {
+    const wrapped = new Error(
+      "Stored OAuth credentials could not be decrypted (encryption key mismatch). Please disconnect and reconnect this app in Connected Apps."
+    );
+    wrapped.cause = err;
+    wrapped.code = "TOKEN_DECRYPT_FAILED";
+    throw wrapped;
+  }
 }

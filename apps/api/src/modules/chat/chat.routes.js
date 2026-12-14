@@ -401,7 +401,18 @@ router.post("/", authenticate, tenantGuard, async (req, res, next) => {
     // Dynamic MCP Agent Tool Loop:
     // Discovers enabled tools, invokes LLM function-calling / heuristic fallback,
     // streams tool_call/tool_result events, handles approvals, and injects verified data.
-    if (mcpTools && mcpTools.length > 0) {
+    // Skip MCP tool execution for local file/PDF/deck/image generation unless user explicitly references an external app/tool.
+    const msgLower = (message || "").toLowerCase();
+    const mentionsExternalAppOrTool =
+      /\b(google drive|gdrive|drive|gmail|slack|notion|github|linear|jira|calendar|sql|database)\b/i.test(msgLower) ||
+      (mcpTools || []).some((t) => {
+        const sName = (t.serverName || "").toLowerCase();
+        const tName = (t.name || "").toLowerCase();
+        return (sName && sName !== "builtin system tools" && msgLower.includes(sName)) || (tName && msgLower.includes(tName));
+      });
+    const shouldRunMcpLoop = mcpTools && mcpTools.length > 0 && (!fileIntent?.isFileRequest || mentionsExternalAppOrTool);
+
+    if (shouldRunMcpLoop) {
       const toolLoopResult = await runAgentToolLoop({
         workspaceId,
         userId: req.user?.id,
