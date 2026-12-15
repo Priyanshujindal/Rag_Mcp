@@ -259,6 +259,8 @@ class SlideSpec(BaseModel):
     table: Optional[TableSpec] = None
     chart: Optional[ChartSpec] = None
     steps: List[Step] = Field(default_factory=list)
+    image_prompt: Optional[str] = None
+    image_url: Optional[str] = None
     notes: str = ""
 
     @field_validator("layout", mode="before")

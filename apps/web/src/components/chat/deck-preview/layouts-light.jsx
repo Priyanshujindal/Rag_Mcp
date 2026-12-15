@@ -18,7 +18,8 @@ function Frame({ title, deck, number, children }) {
 export function BulletsSlide({ slide, deck, number }) {
   const bullets = (slide.bullets || []).slice(0, 5);
   const n = Math.max(1, bullets.length);
-  const hasPanel = Boolean(slide.callout);
+  const hasImage = Boolean(slide.image_url);
+  const hasPanel = hasImage || Boolean(slide.callout);
   const rowsW = hasPanel ? 7.5 : CONTENT_W;
   const rowH = Math.min(1.12, (BODY_H - 0.22 * (n - 1)) / n);
   const textW = rowsW - 0.94;
@@ -37,7 +38,25 @@ export function BulletsSlide({ slide, deck, number }) {
           </React.Fragment>
         );
       })}
-      {hasPanel && (
+      {hasImage ? (
+        <div
+          className="sdp-abs sdp-card-light"
+          style={{
+            ...box(MARGIN_X + rowsW + 0.45, BODY_TOP, SLIDE_W - MARGIN_X - (MARGIN_X + rowsW + 0.45), BODY_H),
+            padding: `calc(var(--in) * 0.1)`,
+            overflow: "hidden",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <img
+            src={slide.image_url}
+            alt={slide.title || "Slide visual"}
+            style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 4 }}
+          />
+        </div>
+      ) : hasPanel && (
         <div className="sdp-abs sdp-card-dark sdp-middle-col" style={{ ...box(MARGIN_X + rowsW + 0.45, BODY_TOP, SLIDE_W - MARGIN_X - (MARGIN_X + rowsW + 0.45), BODY_H), padding: `calc(var(--in) * 0.4)` }}>
           <p className="sdp-b sdp-accent-text-dark sdp-bold sdp-label" style={{ fontSize: pt(12) }}>KEY TAKEAWAY</p>
           <p className="sdp-h sdp-on-dark sdp-bold" style={{ fontSize: pt(sizeFor(slide.callout, 3.1, 3.2, 26, 18, true)) }}>{slide.callout}</p>

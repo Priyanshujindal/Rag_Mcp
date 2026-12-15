@@ -90,7 +90,7 @@ Return ONE JSON object and nothing else (no markdown fences, no commentary):
   "slides": [
     {"layout": "title",      "title": "...", "subtitle": "...", "notes": "..."},
     {"layout": "section",    "title": "...", "subtitle": "...", "notes": "..."},
-    {"layout": "bullets",    "title": "...", "bullets": ["Lead phrase: short detail", "..."], "callout": "optional key takeaway", "notes": "..."},
+    {"layout": "bullets",    "title": "...", "bullets": ["Lead phrase: informative detail", "..."], "callout": "key takeaway (omit if image_prompt set)", "image_prompt": "optional 10-20 word visual prompt", "notes": "..."},
     {"layout": "two_column", "title": "...", "columns": [{"heading": "...", "bullets": ["..."]}, {"heading": "...", "bullets": ["..."]}], "notes": "..."},
     {"layout": "cards",      "title": "...", "cards": [{"title": "...", "body": "..."}], "notes": "..."},
     {"layout": "stats",      "title": "...", "stats": [{"value": "92%%", "label": "...", "detail": "..."}], "notes": "..."},
@@ -110,9 +110,13 @@ Design and writing rules:
   "Hybrid search finds what keywords miss", not "Search methods".
 - Use a VARIETY of layouts. Never use the same layout three times in a row. Use "bullets" for at most
   about one third of the slides; prefer cards, two_column, stats, timeline, table or chart when the content fits them.
-- Limits: bullets max 5 per slide, each max 14 words, written as "Lead phrase: short detail" (lead max 4 words).
-  cards 2-4 (body max 25 words). stats 2-4 (value max 8 characters such as "92%%", "$1.2M", "3x"). timeline 3-5 steps.
-  two_column exactly 2 columns with 2-4 bullets each. table max 6 columns and 7 rows, short cells.
+- Make every slide rich and substantive (never sparse):
+  - "bullets": 4-5 bullets per slide, each 10-16 words written as "Lead phrase: clear, informative detail" (lead 2-4 words). Always include either a "callout" (key takeaway) or an "image_prompt" so the slide looks visually balanced.
+  - "cards": 3-4 cards per slide, each with a concise title and 15-25 word body.
+  - "two_column": 2 columns with 3-4 informative bullets each.
+  - "stats": 3-4 metrics (value max 8 chars like "92%%", "$1.2M", "3x") with clear labels and details.
+  - "timeline": 4-5 steps with concrete details.
+  - "table": max 6 columns and 5-7 informative rows.
 - Add "section" slides only for decks of 10 or more slides.
 - NEVER invent statistics, quotes, people, companies or sources. Use numbers only if they appear in the
   provided material or are certain, well-known facts. Without real data, do not use "stats", "chart" or "quote"
@@ -121,6 +125,8 @@ Design and writing rules:
 - Write in the same language as the user's request.
 - Pick the theme that fits the topic (technology: ocean/charcoal, finance: midnight, health: teal,
   sustainability: forest, marketing/startups: coral, culture/food: terracotta, lifestyle: berry).
+- When the user asks for images, pictures, photos, or illustrations, include at least 3-4 "bullets" slides
+  and give each of them a concise visual "image_prompt" (10-20 words describing a clean, text-free illustration or photo).
 """
 
 
@@ -301,7 +307,7 @@ async def plan_deck(req: DeckRequest, material: str, call_llm: LlmCall, grounded
         if attempt == 2:
             prompt = (
                 f"{user}\n\nYour previous reply could not be used: {last_error}\n"
-                "Return ONLY the complete, valid JSON object now. Keep it compact: fewer words per slide."
+                "Return ONLY the complete, valid JSON object now."
             )
         try:
             reply = await call_llm(system, prompt)

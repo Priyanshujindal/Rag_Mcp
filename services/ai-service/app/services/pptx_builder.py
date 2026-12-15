@@ -453,7 +453,23 @@ def _row_texts(text: str, t: Theme, width: float, height: float):
     return [{"text": fitted, "size": size, "color": t.ink, "font": t.body_font}]
 
 
-def _layout_bullets(ctx: _Ctx, spec: SlideSpec, number: int) -> None:
+def _place_slide_image(slide, img_bytes: bytes, x: float, y: float, w: float, h: float) -> None:
+    """Embed an image inside (x, y, w, h) inches, centered and aspect-ratio preserved."""
+    if not img_bytes:
+        return
+    try:
+        pic = slide.shapes.add_picture(io.BytesIO(img_bytes), _in(x), _in(y), width=_in(w))
+        if pic.height > _in(h):
+            scale = _in(h) / pic.height
+            pic.height = _in(h)
+            pic.width = int(pic.width * scale)
+        pic.left = int(_in(x) + (_in(w) - pic.width) / 2)
+        pic.top = int(_in(y) + (_in(h) - pic.height) / 2)
+    except Exception as exc:
+        logger.warning(f"Failed to embed slide image: {exc}")
+
+
+def _layout_bullets(ctx: _Ctx, spec: SlideSpec, number: int, img_bytes: Optional[bytes] = None) -> None:
     t = ctx.t
     slide = ctx.prs.slides.add_slide(ctx.layout_title_only)
     _background(slide, t.light)
@@ -461,7 +477,7 @@ def _layout_bullets(ctx: _Ctx, spec: SlideSpec, number: int) -> None:
 
     bullets = spec.bullets[:MAX_BULLET_ROWS] or [spec.subtitle or spec.title]
     n = len(bullets)
-    has_panel = bool(spec.callout)
+    has_panel = bool(spec.callout) or bool(img_bytes)
     rows_w = 7.5 if has_panel else CONTENT_W
     gap = 0.22
     row_h = min(1.12, (BODY_H - gap * (n - 1)) / n)
@@ -476,7 +492,13 @@ def _layout_bullets(ctx: _Ctx, spec: SlideSpec, number: int) -> None:
         box, tf = _text_box(slide, text_x, y, text_w, row_h, f"Row {i + 1}", MSO_ANCHOR.MIDDLE)
         _write(tf, _row_texts(bullet, t, text_w, row_h))
 
-    if has_panel:
+    if img_bytes:
+        px = MARGIN_X + rows_w + 0.45
+        pw = SLIDE_W - MARGIN_X - px
+        ph = BODY_H
+        _card(slide, px, BODY_TOP, pw, ph, t.card, "Slide visual frame", radius=0.05)
+        _place_slide_image(slide, img_bytes, px + 0.12, BODY_TOP + 0.12, pw - 0.24, ph - 0.24)
+    elif spec.callout:
         px = MARGIN_X + rows_w + 0.45
         pw = SLIDE_W - MARGIN_X - px
         ph = BODY_H
@@ -978,7 +1000,12 @@ def resolve_theme(deck: DeckSpec, text_hint: str = "") -> Theme:
     return base
 
 
-def build_pptx(deck: DeckSpec, theme: Optional[Theme] = None, text_hint: str = "") -> bytes:
+def build_pptx(
+    deck: DeckSpec,
+    theme: Optional[Theme] = None,
+    text_hint: str = "",
+    slide_images: Optional[Dict[int, bytes]] = None,
+) -> bytes:
     """Render a deck spec into .pptx bytes."""
     t = theme or resolve_theme(deck, text_hint)
     prs = Presentation()
@@ -989,8 +1016,10 @@ def build_pptx(deck: DeckSpec, theme: Optional[Theme] = None, text_hint: str = "
     slides = _expand_slides(deck)
     ctx.total = len(slides)
     section_counter = 0
+    images_map = slide_images or {}
 
     for number, spec in enumerate(slides, start=1):
+        img_bytes = images_map.get(number)
         try:
             layout = spec.layout
             if layout == "title":
@@ -999,7 +1028,7 @@ def build_pptx(deck: DeckSpec, theme: Optional[Theme] = None, text_hint: str = "
                 section_counter += 1
                 _layout_section(ctx, spec, section_counter)
             elif layout in ("bullets", "agenda"):
-                _layout_bullets(ctx, spec, number)
+                _layout_bullets(ctx, spec, number, img_bytes=img_bytes)
             elif layout == "two_column" and len(spec.columns) >= 1:
                 _layout_two_column(ctx, spec, number)
             elif layout == "cards" and spec.cards:

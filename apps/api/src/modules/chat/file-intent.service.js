@@ -89,7 +89,12 @@ export class FileIntentService {
     const lower = raw.toLowerCase();
 
     // Check if user is asking to convert the previous answer/response
+    const isModifyPresentation =
+      /\b(add|include|insert|put|update|regenerate|recreate|enhance)\b/i.test(lower) &&
+      /\b(pptx?|powerpoint|presentation|slides?|slide deck)\b/i.test(lower);
+
     const isConvertPrevious =
+      isModifyPresentation ||
       lower.includes("convert this") ||
       lower.includes("convert the above") ||
       lower.includes("convert response") ||
@@ -99,7 +104,7 @@ export class FileIntentService {
       lower.includes("save this as");
 
     // Check trigger verb or direct file request
-    const hasTriggerVerb = TRIGGER_VERBS.some((verb) => lower.includes(verb));
+    const hasTriggerVerb = TRIGGER_VERBS.some((verb) => lower.includes(verb)) || isModifyPresentation;
     const hasFileKeyword =
       lower.includes("file") ||
       lower.includes("document") ||

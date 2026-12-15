@@ -7,9 +7,10 @@ Produces valid PDF, DOCX, PPTX, XLSX, CSV, and code/text files deterministically
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import re
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -259,21 +260,39 @@ async def generate_deck(
         material_parts.append("Passages from the knowledge base:\n" + kb_material)
     material = "\n\n".join(material_parts)
 
-    model_name = payload.model or "gemini-3.8-flash"
+    model_name = payload.model or "gemini-3.5-flash-lite"
 
     async def call_llm(system_prompt: str, user_prompt: str) -> str:
-        provider = get_llm_provider(model=model_name, provider=payload.provider)
-        text = ""
-        async for chunk in provider.stream_chat(
-            messages=[ChatMessage(role="user", content=user_prompt)],
-            system_prompt=system_prompt,
-            model=model_name,
-            temperature=0.5,
-            max_tokens=_PLANNER_MAX_TOKENS,
-        ):
-            if chunk.delta:
-                text += chunk.delta
-        return text
+        from app.core.config import get_settings
+        settings = get_settings()
+        candidates: List[tuple[Optional[str], Optional[str]]] = [(model_name, payload.provider)]
+        if settings.GROQ_API_KEY and payload.provider != "groq":
+            candidates.append(("qwen/qwen3.8-27b", "groq"))
+        if settings.CLOUDFLARE_API_TOKEN and settings.CLOUDFLARE_ACCOUNT_ID and payload.provider != "cloudflare":
+            candidates.append(("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "cloudflare"))
+
+        last_exc: Optional[Exception] = None
+        for cand_model, cand_provider in candidates:
+            try:
+                provider = get_llm_provider(model=cand_model, provider=cand_provider)
+                text = ""
+                async for chunk in provider.stream_chat(
+                    messages=[ChatMessage(role="user", content=user_prompt)],
+                    system_prompt=system_prompt,
+                    model=cand_model,
+                    temperature=0.5,
+                    max_tokens=_PLANNER_MAX_TOKENS,
+                ):
+                    if chunk.delta:
+                        text += chunk.delta
+                if text.strip():
+                    return text
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(f"Deck planner LLM call failed on {cand_model}: {exc}")
+        if last_exc:
+            raise last_exc
+        return ""
 
     try:
         plan = await plan_deck(payload, material, call_llm, grounded=bool(kb_material), model=model_name)
@@ -285,8 +304,47 @@ async def generate_deck(
 
     deck = plan.deck
     theme = resolve_theme(deck, text_hint=f"{payload.request} {deck.title}")
+
+    # Generate and embed real PNG images on slides when requested or planned
+    wants_images = bool(
+        re.search(r"\b(images?|pictures?|photos?|visuals?|illustrations?)\b", payload.request or "", re.I)
+    )
+    expanded_deck = expand_deck(deck)
+    slide_images: Dict[int, bytes] = {}
+    image_targets: List[tuple[int, str]] = []
+    for idx, s in enumerate(expanded_deck.slides, start=1):
+        if len(image_targets) >= 4:
+            break
+        prompt = (s.image_prompt or "").strip()
+        if not prompt and wants_images and s.layout in ("bullets", "agenda"):
+            prompt = f"Clean editorial illustration for presentation slide '{s.title}' about {deck.title}, modern flat vector style, no text"
+        if prompt and s.layout in ("bullets", "agenda"):
+            image_targets.append((idx, prompt))
+
+    if image_targets:
+        async def _gen_slide_img(slide_num: int, img_prompt: str) -> tuple[int, Optional[bytes], str]:
+            try:
+                img_bytes, img_mime, _ = await asyncio.wait_for(
+                    ImageGenerator.generate_image(img_prompt, aspect_ratio="16:9", output_format="png"),
+                    timeout=20.0,
+                )
+                if img_bytes and "svg" not in img_mime.lower():
+                    return slide_num, img_bytes, img_mime or "image/png"
+            except Exception as img_exc:
+                logger.warning(f"Slide {slide_num} image generation skipped: {img_exc}")
+            return slide_num, None, "image/png"
+
+        img_results = await asyncio.gather(*(_gen_slide_img(n, p) for n, p in image_targets))
+        for slide_num, img_bytes, img_mime in img_results:
+            if img_bytes:
+                slide_images[slide_num] = img_bytes
+                if 0 <= slide_num - 1 < len(expanded_deck.slides):
+                    expanded_deck.slides[slide_num - 1].image_url = (
+                        f"data:{img_mime};base64,{base64.b64encode(img_bytes).decode('ascii')}"
+                    )
+
     try:
-        raw_bytes = build_pptx(deck, theme=theme)
+        raw_bytes = build_pptx(deck, theme=theme, slide_images=slide_images)
     except Exception as exc:
         logger.exception("PPTX rendering failed")
         raise HTTPException(
@@ -301,11 +359,12 @@ async def generate_deck(
         "title": deck.title,
         "slides": legacy_slides(deck),
         # exactly the slides in the file (same order and count), so the web preview lines up 1:1
-        "deck": expand_deck(deck).model_dump(exclude_none=True),
+        "deck": expanded_deck.model_dump(exclude_none=True),
         "theme": theme_to_dict(theme),
         "slideCount": len(legacy_slides(deck)),
         "planner": plan.planner,
         "grounded": plan.grounded,
+        "embeddedImages": len(slide_images),
     }
     return GenerateFileResponse(
         filename=filename,

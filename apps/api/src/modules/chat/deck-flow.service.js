@@ -48,11 +48,36 @@ export function collectDeckSource({ isConvertPrevious = false, messages = [], at
   const parts = [];
 
   if (isConvertPrevious && Array.isArray(messages) && messages.length > 0) {
-    const previous = [...messages]
+    const isMetaReply = (text) =>
+      /^(i['’]ve created|here is your|to add images to (a |your )?(powerpoint|ppt|presentation))/i.test(text) ||
+      /how to add images to (a )?(powerpoint|ppt)/i.test(text);
+
+    const substantiveAssistant = [...messages]
+      .reverse()
+      .find((m) => {
+        if (m.role !== "ASSISTANT" && m.role !== "assistant") return false;
+        const t = String(m.content || "").trim();
+        return Boolean(t) && !isMetaReply(t);
+      });
+    const fallbackAssistant = [...messages]
       .reverse()
       .find((m) => (m.role === "ASSISTANT" || m.role === "assistant") && m.content && String(m.content).trim());
-    if (previous) {
-      parts.push(String(previous.content).trim());
+    const chosenAssistant = substantiveAssistant || fallbackAssistant;
+
+    if (!substantiveAssistant) {
+      const priorUserTopic = [...messages]
+        .reverse()
+        .find((m) => {
+          if (m.role !== "USER" && m.role !== "user") return false;
+          const t = String(m.content || "").trim();
+          return Boolean(t) && !/^(add|include|insert|put)\s+(images?|pictures?|photos?)\b/i.test(t);
+        });
+      if (priorUserTopic) {
+        parts.push(`Original topic request: ${String(priorUserTopic.content).trim()}`);
+      }
+    }
+    if (chosenAssistant) {
+      parts.push(String(chosenAssistant.content).trim());
     }
   }
 
