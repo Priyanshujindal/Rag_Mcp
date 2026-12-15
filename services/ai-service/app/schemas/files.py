@@ -17,6 +17,8 @@ class GenerateFileRequest(BaseModel):
     rows: Optional[List[List[Any]]] = Field(None, description="Table rows for XLSX/CSV")
     sheet_name: Optional[str] = Field("Data", description="Sheet name for XLSX")
     language: Optional[str] = Field(None, description="Programming language for syntax highlighting preview")
+    include_images: bool = Field(False, description="Generate and embed relevant images inside PDFs")
+    request: Optional[str] = Field(None, description="Original user request for context")
 
 
 class GenerateFileResponse(BaseModel):

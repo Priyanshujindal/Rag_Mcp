@@ -95,8 +95,47 @@ async def generate_file(
     try:
         if file_type == "pdf":
             content_text = payload.content or f"# {title}\n\nNo content provided."
-            raw_bytes = FileGenerator.generate_pdf(title=title, content=content_text)
+            wants_pdf_images = payload.include_images or bool(
+                re.search(r"\b(images?|pictures?|photos?|visuals?|illustrations?)\b", payload.request or "", re.I)
+            )
+            pdf_images = []
+            if wants_pdf_images:
+                headings = [
+                    re.sub(r"^#{1,3}\s+", "", ln.strip())
+                    for ln in content_text.split("\n")
+                    if re.match(r"^#{1,3}\s+\S", ln.strip())
+                ]
+                prompts_and_captions = []
+                for h in headings[:3]:
+                    clean_h = re.sub(r"[*_`]", "", h).strip()
+                    if clean_h and clean_h.lower() != title.lower():
+                        prompts_and_captions.append(
+                            (clean_h, f"Clean editorial illustration for '{clean_h}' in document '{title}', modern vector style, no text")
+                        )
+                if not prompts_and_captions:
+                    prompts_and_captions.append(
+                        (title, f"Clean editorial illustration representing '{title}', modern vector style, no text")
+                    )
+
+                async def _gen_pdf_img(cap: str, img_prompt: str):
+                    try:
+                        img_bytes, img_mime, _ = await asyncio.wait_for(
+                            ImageGenerator.generate_image(img_prompt, aspect_ratio="16:9", output_format="png"),
+                            timeout=20.0,
+                        )
+                        if img_bytes and "svg" not in img_mime.lower():
+                            return (cap, img_bytes)
+                    except Exception as img_exc:
+                        logger.warning(f"PDF image generation skipped for '{cap}': {img_exc}")
+                    return None
+
+                results = await asyncio.gather(*(_gen_pdf_img(c, p) for c, p in prompts_and_captions[:3]))
+                pdf_images = [r for r in results if r is not None]
+
+            raw_bytes = FileGenerator.generate_pdf(title=title, content=content_text, images=pdf_images)
             preview_data["text"] = content_text[:2000]
+            if pdf_images:
+                preview_data["embeddedImages"] = len(pdf_images)
 
         elif file_type == "docx":
             content_text = payload.content or f"# {title}\n\nNo content provided."

@@ -375,6 +375,9 @@ router.post("/", authenticate, tenantGuard, async (req, res, next) => {
           `\n\nCRITICAL OUTPUT RULE: Output ONLY the actual document content (the body of the ${fileIntent.fileType.toUpperCase()} you are creating). ` +
           "Do NOT include any preamble, meta-commentary, instructions, conversion steps, or descriptions of what you are doing. " +
           "Do NOT write sentences like 'I will create...', 'Here is your document', 'Step 1:', etc. " +
+          (fileIntent.includeImages
+            ? "Images are automatically generated and embedded into the document by the system—never explain how to add images. "
+            : "") +
           "Start directly with the document title or first section heading. " +
           "Use rich markdown formatting: # for headings, ## for sections, ### for subsections, - for bullets, **bold**, *italic*, ``` for code blocks.";
       }
@@ -502,10 +505,21 @@ router.post("/", authenticate, tenantGuard, async (req, res, next) => {
                   let rows = undefined;
 
                   if (fileIntent.isConvertPrevious && conversationHistory && conversationHistory.length > 0) {
-                    const prevAssistant = [...conversationHistory].reverse().find(
-                      (m) => m.role === "ASSISTANT" || m.role === "assistant"
+                    const isMetaAssistantReply = (txt) =>
+                      /^(i['’]ve created|here is your|to add images to)/i.test(txt) ||
+                      /how to add images to (a )?(powerpoint|ppt|pdf|document)/i.test(txt);
+                    const substantivePrev = [...conversationHistory].reverse().find(
+                      (m) =>
+                        (m.role === "ASSISTANT" || m.role === "assistant") &&
+                        m.content &&
+                        !isMetaAssistantReply(String(m.content).trim())
                     );
-                    if (prevAssistant?.content) {
+                    const prevAssistant =
+                      substantivePrev ||
+                      [...conversationHistory].reverse().find(
+                        (m) => m.role === "ASSISTANT" || m.role === "assistant"
+                      );
+                    if (prevAssistant?.content && !isMetaAssistantReply(String(prevAssistant.content).trim())) {
                       genContent = ["pdf", "docx", "txt", "md"].includes(fileIntent.fileType)
                         ? stripLlmPreamble(prevAssistant.content)
                         : prevAssistant.content;
@@ -557,6 +571,8 @@ router.post("/", authenticate, tenantGuard, async (req, res, next) => {
                         headers,
                         rows,
                         language: fileIntent.fileType,
+                        include_images: Boolean(fileIntent.includeImages),
+                        request: message.trim(),
                       });
 
                   if (genResult && genResult.content_base64) {

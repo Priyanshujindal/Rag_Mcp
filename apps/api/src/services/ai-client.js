@@ -388,6 +388,8 @@ class AiServiceClient {
         rows: payload.rows,
         sheet_name: payload.sheetName,
         language: payload.language,
+        include_images: Boolean(payload.include_images ?? payload.includeImages),
+        ...(payload.request ? { request: payload.request } : {}),
       },
       timeoutMs: 120000,
       maxRetries: 1,

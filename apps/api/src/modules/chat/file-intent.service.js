@@ -88,13 +88,15 @@ export class FileIntentService {
     const raw = message.trim();
     const lower = raw.toLowerCase();
 
-    // Check if user is asking to convert the previous answer/response
-    const isModifyPresentation =
+    // Check if user is asking to convert or update the previous answer/document
+    const isModifyDocument =
       /\b(add|include|insert|put|update|regenerate|recreate|enhance)\b/i.test(lower) &&
-      /\b(pptx?|powerpoint|presentation|slides?|slide deck)\b/i.test(lower);
+      /\b(pptx?|powerpoint|presentation|slides?|slide deck|pdf|docx?|word document|document|report)\b/i.test(lower);
+
+    const includeImages = /\b(images?|pictures?|photos?|visuals?|illustrations?)\b/i.test(lower);
 
     const isConvertPrevious =
-      isModifyPresentation ||
+      isModifyDocument ||
       lower.includes("convert this") ||
       lower.includes("convert the above") ||
       lower.includes("convert response") ||
@@ -104,7 +106,7 @@ export class FileIntentService {
       lower.includes("save this as");
 
     // Check trigger verb or direct file request
-    const hasTriggerVerb = TRIGGER_VERBS.some((verb) => lower.includes(verb)) || isModifyPresentation;
+    const hasTriggerVerb = TRIGGER_VERBS.some((verb) => lower.includes(verb)) || isModifyDocument;
     const hasFileKeyword =
       lower.includes("file") ||
       lower.includes("document") ||
@@ -185,6 +187,7 @@ export class FileIntentService {
       filename,
       title,
       isConvertPrevious,
+      includeImages,
       // true only when the user actually named the file ("... named report.pptx")
       explicitFilename: Boolean(nameMatch),
     };
