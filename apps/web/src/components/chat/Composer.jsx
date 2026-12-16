@@ -198,12 +198,12 @@ export function Composer({
             isListening
               ? "🎙️ Listening... Speak into your microphone..."
               : attachedFile
-              ? `Ask questions about ${attachedFile.name}…`
+              ? `Ask questions about ${attachedFile.name}`
               : activeBot
-              ? `Ask ${activeBot.name} anything…`
+              ? `Ask ${activeBot.name} anything`
               : chatMode === "general"
-              ? "Ask anything in General Chat…"
-              : "Ask anything from Knowledge Base…"
+              ? "Ask anything in General Chat"
+              : "Ask anything from Knowledge Base"
           }
           aria-label={activeBot ? `Ask ${activeBot.name} anything` : "Ask message input"}
           rows={1}

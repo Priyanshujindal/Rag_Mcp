@@ -199,10 +199,10 @@ export function MessageList({
               isListening
                 ? "🎙️ Listening... Speak into your microphone..."
                 : attachedFile
-                ? `Ask questions about ${attachedFile.name}…`
+                ? `Ask questions about ${attachedFile.name}`
                 : chatMode === "general"
-                ? "Ask anything in General Chat..."
-                : "Ask anything from your Knowledge Base..."
+                ? "Ask anything in General Chat"
+                : "Ask anything from your Knowledge Base"
             }
             value={input || ""}
             onChange={(e) => setInput && setInput(e.target.value)}
