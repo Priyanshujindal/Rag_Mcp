@@ -95,13 +95,28 @@ export function createApp() {
     );
   }
 
-  // 5. Global Rate Limiter
+  // 5. Global Rate Limiter (per-user when Bearer token is present, otherwise per-IP)
   const globalMax = Number(process.env.GLOBAL_RATE_LIMIT_MAX) || 1000;
   const globalRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: config.NODE_ENV === "test" ? 10000 : globalMax,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: (req) => {
+      const auth = req.headers?.authorization;
+      if (typeof auth === "string" && auth.startsWith("Bearer ")) {
+        try {
+          const parts = auth.slice(7).split(".");
+          if (parts.length === 3) {
+            const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+            if (payload?.sub) return `user:${payload.sub}`;
+          }
+        } catch {
+          // Fallback to IP if token cannot be decoded
+        }
+      }
+      return req.ip || req.socket?.remoteAddress || "127.0.0.1";
+    },
     message: {
       error: {
         code: "TOO_MANY_REQUESTS",

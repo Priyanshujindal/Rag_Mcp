@@ -62,6 +62,22 @@ export const conversationsController = {
       next(err);
     }
   },
+
+  async bulkDelete(req, res, next) {
+    try {
+      const result = await conversationsService.bulkDelete(
+        req.workspaceId,
+        {
+          ids: req.body?.ids,
+          unpinnedOnly: req.body?.unpinnedOnly ?? true,
+        },
+        req.user?.id
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
 };
 
 export default conversationsController;

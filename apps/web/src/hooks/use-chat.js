@@ -51,6 +51,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
 
   const messagesEndRef = useRef(null);
   const activeConvIdRef = useRef(null);
+  const abortControllerRef = useRef(null);
   const isInitialMount = useRef(true);
 
   // Load available knowledge bases
@@ -114,6 +115,14 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
       if (e?.detail?.action === "delete" && e?.detail?.id) {
         setConversations((prev) => prev.filter((c) => (c.id || c._id) !== e.detail.id));
         setTotalConversations((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
+        return;
+      }
+      if (e?.detail?.action === "bulk-delete") {
+        const deletedSet = new Set(e?.detail?.deletedIds || []);
+        setConversations((prev) => prev.filter((c) => !deletedSet.has(c.id || c._id)));
+        setTotalConversations((prev) =>
+          typeof prev === "number" ? Math.max(0, prev - deletedSet.size) : prev
+        );
         return;
       }
       loadConversations();
@@ -326,6 +335,8 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
       }
 
       setIsTyping(true);
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
       const assistantId = `asst_${Date.now()}`;
       let assistantContent = "";
 
@@ -342,6 +353,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
 
       await streamChatMessage({
         message: textToSend,
+        signal: controller.signal,
         provider,
         model,
         knowledgeBaseId,
@@ -525,7 +537,15 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
               })
             );
           }
-          loadConversations();
+          if (e?.detail?.action === "bulk-delete") {
+        const deletedSet = new Set(e?.detail?.deletedIds || []);
+        setConversations((prev) => prev.filter((c) => !deletedSet.has(c.id || c._id)));
+        setTotalConversations((prev) =>
+          typeof prev === "number" ? Math.max(0, prev - deletedSet.size) : prev
+        );
+        return;
+      }
+      loadConversations();
           window.dispatchEvent(new CustomEvent("rag:conversations-changed", { detail: { source: "use-chat" } }));
         },
         onError: (err) => {
@@ -761,6 +781,14 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
     [conversationId]
   );
 
+  const stopGeneration = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setIsTyping(false);
+  }, []);
+
   return {
     messages,
     setMessages,
@@ -773,6 +801,7 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
     addAttachedFiles,
     removeAttachedFile,
     isTyping,
+    stopGeneration,
     isThinking,
     setIsThinking,
     isWebSearch,

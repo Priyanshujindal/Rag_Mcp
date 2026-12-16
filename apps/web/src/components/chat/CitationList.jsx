@@ -20,7 +20,7 @@ function extractDomain(url) {
  * @param {object} props
  * @param {Array<{ title: string, url?: string, score: number }>} props.sources - List of source references
  */
-export function CitationList({ sources }) {
+export function CitationList({ sources, onInspectSource }) {
   if (!sources || sources.length === 0) return null;
 
   return (
@@ -51,6 +51,24 @@ export function CitationList({ sources }) {
               <span className="chip-text">{src.title}</span>
               {scorePercent && <span className="chip-score">({scorePercent})</span>}
             </a>
+          );
+        }
+
+        const hasInspectableText = Boolean(src.snippet || src.text || src.title);
+        if (onInspectSource && hasInspectableText) {
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onInspectSource(src)}
+              className="chat-source-chip clickable"
+              title={`Click to inspect retrieved excerpt: ${src.title}`}
+              style={{ border: "1px solid rgba(255,255,255,0.12)" }}
+            >
+              <ShieldCheck size={11} />
+              <span className="chip-text">{src.title}</span>
+              {scorePercent && <span className="chip-score">({scorePercent})</span>}
+            </button>
           );
         }
 

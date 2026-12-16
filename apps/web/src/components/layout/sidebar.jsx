@@ -57,6 +57,9 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
   const { theme, toggleTheme } = useTheme();
   const { user: authUser, logout } = useAuth();
   const [switchWorkspaceOpen, setSwitchWorkspaceOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [clearingChats, setClearingChats] = useState(false);
   const collapsed = isCollapsed;
   const currentUser = authUser || {
     name: "Demo User",
@@ -105,8 +108,16 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
     };
 
     window.addEventListener("rag:conversations-changed", handleUpdate);
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("rag:conversations-changed", handleUpdate);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [loadRecents]);
 
@@ -180,6 +191,37 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
     const currentId = searchParams.get("c") || searchParams.get("id");
     if (currentId === id) {
       window.dispatchEvent(new CustomEvent("rag:new-conversation"));
+    }
+  };
+
+  const handleClearUnpinned = async () => {
+    const unpinnedCount = recents.filter((r) => !r.isPinned).length;
+    if (unpinnedCount === 0 || clearingChats) return;
+    if (!window.confirm(`Clear all ${unpinnedCount} unpinned chat(s)? Pinned chats will be kept.`)) {
+      return;
+    }
+    setClearingChats(true);
+    try {
+      const res = await api.post("/conversations/bulk-delete", { unpinnedOnly: true });
+      const deletedSet = new Set(res?.deletedIds || []);
+      setRecents((prev) =>
+        deletedSet.size > 0 ? prev.filter((item) => !deletedSet.has(item.id || item._id)) : prev.filter((item) => item.isPinned)
+      );
+      window.dispatchEvent(
+        new CustomEvent("rag:conversations-changed", {
+          detail: { source: "sidebar", action: "bulk-delete", deletedIds: res?.deletedIds || [] },
+        })
+      );
+      const searchParams = new URLSearchParams(location.search);
+      const currentId = searchParams.get("c") || searchParams.get("id");
+      if (currentId && (deletedSet.size === 0 || deletedSet.has(currentId))) {
+        window.dispatchEvent(new CustomEvent("rag:new-conversation"));
+      }
+    } catch (err) {
+      console.error("Failed to clear conversations:", err);
+      alert(err?.message || "Could not clear conversations. Please try again.");
+    } finally {
+      setClearingChats(false);
     }
   };
 
@@ -312,8 +354,12 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
             <button
               type="button"
               className="sidebar-icon-btn"
-              title="Search"
-              aria-label="Search navigation"
+              title="Search (Ctrl+K)"
+              aria-label="Search navigation and chats"
+              onClick={() => {
+                setSearchQuery("");
+                setSearchOpen(true);
+              }}
             >
               <Search size={15} />
             </button>
@@ -429,7 +475,28 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
                 </div>
               )}
 
-              <div className="sidebar-section-label">Recents</div>
+              <div className="sidebar-section-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingRight: 6 }}>
+                <span>Recents</span>
+                {unpinnedItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearUnpinned}
+                    disabled={clearingChats}
+                    title="Clear all unpinned chats"
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "var(--text-muted)",
+                      fontSize: 11,
+                      cursor: "pointer",
+                      padding: "2px 6px",
+                      borderRadius: 4,
+                    }}
+                  >
+                    {clearingChats ? "Clearing..." : "Clear"}
+                  </button>
+                )}
+              </div>
               <div className="sidebar-nav">
                 {loadingRecents && recents.length === 0 ? (
                   <div className="sidebar-empty-recents">Loading chats...</div>
@@ -498,6 +565,177 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {searchOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            background: "rgba(0, 0, 0, 0.55)",
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "center",
+            padding: "80px 16px 16px",
+          }}
+          onClick={() => setSearchOpen(false)}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 480,
+              background: "var(--bg-elevated, #1a1a1e)",
+              border: "1px solid var(--border-subtle, #2e2e36)",
+              borderRadius: 12,
+              padding: 14,
+              color: "var(--text-primary, #f4f4f5)",
+              boxShadow: "0 16px 48px rgba(0,0,0,0.45)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, paddingBottom: 10, borderBottom: "1px solid var(--border-subtle, #2e2e36)" }}>
+              <Search size={16} color="var(--text-muted, #a1a1aa)" />
+              <input
+                type="text"
+                autoFocus
+                placeholder="Search chats, chatbots, or pages..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setSearchOpen(false);
+                }}
+                style={{
+                  flex: 1,
+                  background: "transparent",
+                  border: "none",
+                  outline: "none",
+                  color: "inherit",
+                  fontSize: 14,
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Close search"
+                onClick={() => setSearchOpen(false)}
+                style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 4 }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div style={{ maxHeight: 320, overflowY: "auto", marginTop: 10, display: "flex", flexDirection: "column", gap: 4 }}>
+              {(() => {
+                const q = searchQuery.trim().toLowerCase();
+                const matchingNav = MAIN_NAV.filter((n) => !q || n.label.toLowerCase().includes(q));
+                const matchingBots = bots.filter((b) => !q || (b.name || "").toLowerCase().includes(q));
+                const matchingChats = recents.filter((c) => !q || (c.title || "Untitled Conversation").toLowerCase().includes(q)).slice(0, 12);
+                if (matchingNav.length === 0 && matchingBots.length === 0 && matchingChats.length === 0) {
+                  return <div style={{ padding: 16, textAlign: "center", fontSize: 13, color: "var(--text-muted)" }}>No matching results</div>;
+                }
+                return (
+                  <>
+                    {matchingChats.map((c) => {
+                      const cId = c.id || c._id;
+                      return (
+                        <button
+                          key={`chat-${cId}`}
+                          type="button"
+                          onClick={() => {
+                            setSearchOpen(false);
+                            handleLinkClick();
+                            navigate(`/?c=${cId}`);
+                            window.dispatchEvent(new CustomEvent("rag:select-conversation", { detail: cId }));
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            width: "100%",
+                            padding: "8px 10px",
+                            borderRadius: 8,
+                            border: "none",
+                            background: "transparent",
+                            color: "inherit",
+                            cursor: "pointer",
+                            textAlign: "left",
+                            fontSize: 13,
+                          }}
+                        >
+                          <MessageSquare size={14} color="var(--text-muted)" />
+                          <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {c.title || "Untitled Conversation"}
+                          </span>
+                          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Chat</span>
+                        </button>
+                      );
+                    })}
+                    {matchingBots.map((b) => (
+                      <button
+                        key={`bot-${b.id}`}
+                        type="button"
+                        onClick={() => {
+                          setSearchOpen(false);
+                          handleLinkClick();
+                          navigate(`/chatbots/${b.id}`);
+                        }}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          width: "100%",
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          border: "none",
+                          background: "transparent",
+                          color: "inherit",
+                          cursor: "pointer",
+                          textAlign: "left",
+                          fontSize: 13,
+                        }}
+                      >
+                        <Bot size={14} color="var(--accent)" />
+                        <span style={{ flex: 1 }}>{b.name}</span>
+                        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Bot</span>
+                      </button>
+                    ))}
+                    {matchingNav.map((n) => {
+                      const Icon = n.icon;
+                      return (
+                        <button
+                          key={`nav-${n.href}`}
+                          type="button"
+                          onClick={() => {
+                            setSearchOpen(false);
+                            handleLinkClick();
+                            navigate(n.href);
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            width: "100%",
+                            padding: "8px 10px",
+                            borderRadius: 8,
+                            border: "none",
+                            background: "transparent",
+                            color: "inherit",
+                            cursor: "pointer",
+                            textAlign: "left",
+                            fontSize: 13,
+                          }}
+                        >
+                          <Icon size={14} color="var(--text-muted)" />
+                          <span style={{ flex: 1 }}>{n.label}</span>
+                          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Page</span>
+                        </button>
+                      );
+                    })}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
 
       {switchWorkspaceOpen && (
         <div

@@ -32,6 +32,7 @@ export async function streamChatMessage({
   attachedDocument = null,
   attachedDocuments = null,
   options = {},
+  signal,
   onConversation,
   onChunk,
   onDone,
@@ -57,6 +58,7 @@ export async function streamChatMessage({
         ...(workspaceId && { "X-Workspace-Id": workspaceId }),
       },
       credentials: "include",
+      ...(signal ? { signal } : {}),
       body: JSON.stringify({
         message,
         knowledgeBaseId: chatMode === "general" ? null : knowledgeBaseId,
@@ -226,6 +228,10 @@ export async function streamChatMessage({
       onDone && onDone();
     }
   } catch (error) {
+    if (error?.name === "AbortError") {
+      onDone && onDone();
+      return;
+    }
     console.error("Chat stream error:", error);
     onError && onError(error);
   }
@@ -330,6 +336,7 @@ export async function approveMcpTool({
         ...(workspaceId && { "X-Workspace-Id": workspaceId }),
       },
       credentials: "include",
+      ...(signal ? { signal } : {}),
       body: JSON.stringify({
         conversationId,
         toolCallId,

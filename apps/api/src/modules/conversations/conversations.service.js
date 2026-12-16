@@ -131,6 +131,41 @@ export const conversationsService = {
 
     return { success: true, id };
   },
+
+  /**
+   * Bulk delete conversations (either specific IDs or all unpinned conversations).
+   */
+  async bulkDelete(workspaceId, { ids = null, unpinnedOnly = true } = {}, userId = null) {
+    const query = {};
+    if (workspaceId && userId) {
+      query.$or = [{ workspaceId }, { userId }];
+    } else if (workspaceId) {
+      query.workspaceId = workspaceId;
+    }
+
+    if (Array.isArray(ids) && ids.length > 0) {
+      query._id = { $in: ids };
+    } else if (unpinnedOnly) {
+      query.isPinned = { $ne: true };
+    }
+
+    const targets = await Conversation.find(query).select("_id");
+    const targetIds = targets.map((t) => t._id);
+    if (targetIds.length === 0) {
+      return { success: true, deletedCount: 0, deletedIds: [] };
+    }
+
+    await Promise.all([
+      Message.deleteMany({ conversationId: { $in: targetIds } }),
+      Conversation.deleteMany({ _id: { $in: targetIds } }),
+    ]);
+
+    return {
+      success: true,
+      deletedCount: targetIds.length,
+      deletedIds: targetIds.map((d) => d.toString()),
+    };
+  },
 };
 
 export default conversationsService;

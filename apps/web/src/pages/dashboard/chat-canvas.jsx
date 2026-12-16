@@ -111,6 +111,7 @@ export default function ChatCanvas() {
     addAttachedFiles,
     removeAttachedFile,
     isTyping,
+    stopGeneration,
     isThinking,
     setIsThinking,
     isWebSearch,
@@ -285,6 +286,8 @@ export default function ChatCanvas() {
               voiceLangLabel={voiceLangLabel}
               onToggleVoiceLang={toggleVoiceLang}
               onToggleListening={() => toggleListening(input)}
+              isTyping={isTyping}
+              onStop={stopGeneration}
             />
           )}
         </div>

@@ -27,10 +27,18 @@ const idParamsSchema = z
   })
   .strict();
 
+const bulkDeleteSchema = z
+  .object({
+    ids: z.array(objectIdSchema).max(200).optional(),
+    unpinnedOnly: z.boolean().optional(),
+  })
+  .strict();
+
 router.use(authenticate, tenantGuard);
 
 router.get("/", conversationsController.list);
 router.post("/", validate({ body: createConversationSchema }), conversationsController.create);
+router.post("/bulk-delete", validate({ body: bulkDeleteSchema }), conversationsController.bulkDelete);
 router.get("/:id", validate({ params: idParamsSchema }), conversationsController.getById);
 router.patch(
   "/:id",

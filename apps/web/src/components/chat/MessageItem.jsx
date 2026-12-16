@@ -235,7 +235,21 @@ export function MessageItem({
           </div>
         )}
 
-        {message.sources && <CitationList sources={message.sources} />}
+        {message.sources && (
+          <CitationList
+            sources={message.sources}
+            onInspectSource={
+              onInspectDoc
+                ? (src) =>
+                    onInspectDoc({
+                      name: src.title || "Source Excerpt",
+                      text: src.snippet || src.text || src.title || "No excerpt available.",
+                      highlightText: src.snippet || "",
+                    })
+                : undefined
+            }
+          />
+        )}
 
         <MessageActions
           messageId={message.id}

@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState, useMemo } from "react";
-import { Plus, Brain, Globe, Mic, ArrowUp, Paperclip, FileText, Loader2, X, Plug } from "lucide-react";
+import { Plus, Brain, Globe, Mic, ArrowUp, Square, Paperclip, FileText, Loader2, X, Plug } from "lucide-react";
 import { parseDocumentFile, parseDocumentFiles } from "@/lib/api/chat";
 
 /**
@@ -48,6 +48,8 @@ export function Composer({
   voiceLangLabel = "English (India)",
   onToggleVoiceLang,
   onToggleListening,
+  isTyping = false,
+  onStop,
 }) {
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -273,15 +275,28 @@ export function Composer({
             <Mic size={17} className={isListening ? "mic-pulse-active" : ""} />
           </button>
 
-          <button
-            type="button"
-            className={`chatgpt-send-icon-btn ${input && input.trim() ? "active" : ""}`}
-            disabled={!input || !input.trim()}
-            onClick={() => input && input.trim() && onSend()}
-            aria-label="Send message"
-          >
-            <ArrowUp size={16} />
-          </button>
+          {isTyping ? (
+            <button
+              type="button"
+              className="chatgpt-send-icon-btn active"
+              style={{ background: "#ef4444" }}
+              onClick={() => onStop && onStop()}
+              title="Stop generating"
+              aria-label="Stop generating"
+            >
+              <Square size={14} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`chatgpt-send-icon-btn ${input && input.trim() ? "active" : ""}`}
+              disabled={!input || !input.trim()}
+              onClick={() => input && input.trim() && onSend()}
+              aria-label="Send message"
+            >
+              <ArrowUp size={16} />
+            </button>
+          )}
         </div>
       </div>
 
