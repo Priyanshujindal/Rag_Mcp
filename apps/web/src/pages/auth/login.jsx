@@ -98,9 +98,11 @@ export default function LoginPage() {
     <div className="auth-card">
       {/* Logo */}
       <div className="auth-logo">
-        <div className="auth-logo-icon">
-          <Sparkles size={18} />
-        </div>
+        <img
+          src="/favicon.svg?v=2"
+          alt="Rag_Mcp"
+          style={{ width: 32, height: 32, borderRadius: 8, objectFit: "cover" }}
+        />
         Rag_Mcp
       </div>
 

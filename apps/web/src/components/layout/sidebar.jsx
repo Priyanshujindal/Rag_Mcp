@@ -284,10 +284,13 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
               window.dispatchEvent(new CustomEvent("rag:new-conversation"));
             }}
           >
-            <div className="sidebar-logo-icon">
-              <Sparkles size={15} />
-            </div>
-            ChatGPT
+            <img
+              src="/favicon.svg?v=2"
+              alt="Rag_Mcp"
+              className="sidebar-logo-icon"
+              style={{ width: 24, height: 24, borderRadius: 6, objectFit: "cover", background: "transparent", padding: 0 }}
+            />
+            Rag_Mcp
           </Link>
         )}
 
