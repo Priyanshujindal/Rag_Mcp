@@ -254,19 +254,6 @@ export function MessageList({
           >
             <Mic size={20} className={isListening ? "mic-pulse-active" : ""} />
           </button>
-
-          <button
-            type="button"
-            className={`input-bar-voice ${isListening ? "voice-listening" : ""}`}
-            onClick={onToggleListening}
-            title={isListening ? "Listening... Click to stop" : "Voice input"}
-          >
-            <div className="voice-icon">
-              <span className="bar"></span>
-              <span className="bar"></span>
-              <span className="bar"></span>
-            </div>
-          </button>
         </div>
 
         <div className="chatgpt-hero-suggestions">
