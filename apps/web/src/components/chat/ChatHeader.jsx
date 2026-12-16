@@ -284,7 +284,7 @@ export function ChatHeader({
             aria-selected={chatMode === "general"}
             className={`chat-mode-btn ${chatMode === "general" ? "active general-mode" : ""}`}
             onClick={() => setChatMode && setChatMode("general")}
-            title="General Chat mode: Direct AI conversation like ChatGPT without knowledge base constraints"
+            title="General Chat mode: Direct AI conversation without knowledge base constraints"
           >
             <Sparkles size={13} />
             <span>General Chat</span>

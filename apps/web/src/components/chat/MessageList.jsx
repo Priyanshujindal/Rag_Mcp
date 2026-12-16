@@ -201,7 +201,7 @@ export function MessageList({
                 : attachedFile
                 ? `Ask questions about ${attachedFile.name}…`
                 : chatMode === "general"
-                ? "Ask anything in General Chat (like ChatGPT)..."
+                ? "Ask anything in General Chat..."
                 : "Ask anything from your Knowledge Base..."
             }
             value={input || ""}

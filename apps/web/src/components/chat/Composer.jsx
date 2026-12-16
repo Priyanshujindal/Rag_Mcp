@@ -202,7 +202,7 @@ export function Composer({
               : activeBot
               ? `Ask ${activeBot.name} anything…`
               : chatMode === "general"
-              ? "Ask anything in General Chat (like ChatGPT)…"
+              ? "Ask anything in General Chat…"
               : "Ask anything from Knowledge Base…"
           }
           aria-label={activeBot ? `Ask ${activeBot.name} anything` : "Ask message input"}
