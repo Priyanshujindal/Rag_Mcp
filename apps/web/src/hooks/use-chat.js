@@ -110,9 +110,13 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
   useEffect(() => {
     loadConversations();
     const handleConversationsChanged = (e) => {
-      if (e?.detail?.source !== "use-chat") {
-        loadConversations();
+      if (e?.detail?.source === "use-chat") return;
+      if (e?.detail?.action === "delete" && e?.detail?.id) {
+        setConversations((prev) => prev.filter((c) => (c.id || c._id) !== e.detail.id));
+        setTotalConversations((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
+        return;
       }
+      loadConversations();
     };
     window.addEventListener("rag:conversations-changed", handleConversationsChanged);
     return () => {
@@ -239,14 +243,22 @@ export function useChat({ provider = "gemini", model = "gemini-3.5-flash-lite" }
     if (e) e.stopPropagation();
     try {
       await api.delete(`/conversations/${id}`);
-      setConversations((prev) => prev.filter((c) => (c.id || c._id) !== id));
-      setTotalConversations((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
-      window.dispatchEvent(new CustomEvent("rag:conversations-changed", { detail: { source: "use-chat" } }));
-      if (conversationId === id) {
-        newConversation();
-      }
     } catch (err) {
-      console.error("Failed to delete conversation:", err);
+      if (err?.status !== 404) {
+        console.error("Failed to delete conversation:", err);
+        alert(err?.message || "Could not delete conversation. Please try again.");
+        return;
+      }
+    }
+    setConversations((prev) => prev.filter((c) => (c.id || c._id) !== id));
+    setTotalConversations((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
+    window.dispatchEvent(
+      new CustomEvent("rag:conversations-changed", {
+        detail: { source: "use-chat", action: "delete", id },
+      })
+    );
+    if (conversationId === id) {
+      newConversation();
     }
   }, [conversationId, newConversation]);
 

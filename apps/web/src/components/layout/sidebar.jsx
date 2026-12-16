@@ -95,7 +95,12 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
 
     loadRecents();
 
-    const handleUpdate = () => {
+    const handleUpdate = (e) => {
+      if (e?.detail?.source === "sidebar") return;
+      if (e?.detail?.action === "delete" && e?.detail?.id) {
+        setRecents((prev) => prev.filter((item) => (item.id || item._id) !== e.detail.id));
+        return;
+      }
       loadRecents();
     };
 
@@ -158,15 +163,23 @@ export function Sidebar({ isCollapsed, onToggleCollapse, mobileOpen, onCloseMobi
     e.stopPropagation();
     try {
       await api.delete(`/conversations/${id}`);
-      setRecents((prev) => prev.filter((item) => (item.id || item._id) !== id));
-      window.dispatchEvent(new CustomEvent("rag:conversations-changed"));
-      const searchParams = new URLSearchParams(location.search);
-      const currentId = searchParams.get("c") || searchParams.get("id");
-      if (currentId === id) {
-        window.dispatchEvent(new CustomEvent("rag:new-conversation"));
-      }
     } catch (err) {
-      console.error("Failed to delete conversation:", err);
+      if (err?.status !== 404) {
+        console.error("Failed to delete conversation:", err);
+        alert(err?.message || "Could not delete conversation. Please try again.");
+        return;
+      }
+    }
+    setRecents((prev) => prev.filter((item) => (item.id || item._id) !== id));
+    window.dispatchEvent(
+      new CustomEvent("rag:conversations-changed", {
+        detail: { source: "sidebar", action: "delete", id },
+      })
+    );
+    const searchParams = new URLSearchParams(location.search);
+    const currentId = searchParams.get("c") || searchParams.get("id");
+    if (currentId === id) {
+      window.dispatchEvent(new CustomEvent("rag:new-conversation"));
     }
   };
 

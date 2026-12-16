@@ -96,9 +96,10 @@ export function createApp() {
   }
 
   // 5. Global Rate Limiter
+  const globalMax = Number(process.env.GLOBAL_RATE_LIMIT_MAX) || 1000;
   const globalRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: config.NODE_ENV === "test" ? 10000 : 200,
+    max: config.NODE_ENV === "test" ? 10000 : globalMax,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
