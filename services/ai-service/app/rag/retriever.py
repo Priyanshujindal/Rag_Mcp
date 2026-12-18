@@ -1,4 +1,4 @@
-﻿"""
+"""
 app/rag/retriever.py
 ====================
 High-level Retriever that orchestrates embedding, hybrid search,
@@ -228,7 +228,7 @@ def _build_citations(results: list[RankedChunk]) -> list[Citation]:
                 title=meta.get("title"),
                 url=meta.get("url"),
                 page=meta.get("page"),
-                snippet=chunk.text[:200].strip(),
+                snippet=chunk.text.strip(),
             )
         )
     return citations

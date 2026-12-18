@@ -330,7 +330,7 @@ async def chat(
                 "index": idx,
                 "title": f"📄 {doc_name} (Attached)",
                 "url": "",
-                "snippet": doc_text[:280].strip() + ("..." if len(doc_text) > 280 else ""),
+                "snippet": doc_text.strip()[:50000],
                 "score": 1.0,
             })
 

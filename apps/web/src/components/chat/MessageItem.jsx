@@ -256,8 +256,8 @@ export function MessageItem({
                 ? (src) =>
                     onInspectDoc({
                       name: src.title || "Source Excerpt",
-                      text: src.snippet || src.text || src.title || "No excerpt available.",
-                      highlightText: src.snippet || "",
+                      content: src.snippet || src.text || src.title || "No excerpt available.",
+                      highlightText: "",
                     })
                 : undefined
             }
