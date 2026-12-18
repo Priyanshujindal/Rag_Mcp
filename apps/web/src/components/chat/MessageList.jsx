@@ -327,7 +327,7 @@ export function MessageList({
             isListening={isListening}
           />
         ))}
-        {isTyping && (
+        {isTyping && messages[messages.length - 1]?.role !== "assistant" && (
           <div className="chatgpt-msg-assistant">
             <div className="chat-typing-avatar">
               <Bot size={17} />
