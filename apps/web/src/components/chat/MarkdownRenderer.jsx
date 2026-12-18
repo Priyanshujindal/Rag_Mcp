@@ -20,7 +20,7 @@ function renderKatexHtml(tex, displayMode = false) {
  * Parses inline Markdown: bold (**text**), italic (*text*), inline code (`code`), 
  * links ([text](url)), citation tags ([1], [2]), line breaks (<br>), and HTML entities.
  */
-function parseInline(text) {
+function parseInline(text, citationCtx = {}) {
   if (!text) return text;
 
   // Pattern matches:
@@ -101,16 +101,50 @@ function parseInline(text) {
       // Bold **text**
       parts.push(
         <strong key={match.index} className="chat-md-strong">
-          {parseInline(match[9])}
+          {parseInline(match[9], citationCtx)}
         </strong>
       );
     } else if (match[10] !== undefined) {
-      // Citation marker [1]
-      parts.push(
-        <span key={match.index} className="chat-inline-citation">
-          [{match[10]}]
-        </span>
-      );
+      // Citation marker [1] -> open URL in new tab or inspect source excerpt
+      const num = parseInt(match[10], 10);
+      const sources = citationCtx?.sources;
+      const source = Array.isArray(sources) && num >= 1 ? sources[num - 1] : null;
+      const hasUrl = source?.url && /^https?:\/\//i.test(source.url);
+
+      if (hasUrl) {
+        parts.push(
+          <a
+            key={match.index}
+            href={source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="chat-inline-citation"
+            title={source.title || source.url}
+            style={{ textDecoration: "none", cursor: "pointer" }}
+          >
+            [{match[10]}]
+          </a>
+        );
+      } else if (source && citationCtx?.onInspectSource) {
+        parts.push(
+          <button
+            key={match.index}
+            type="button"
+            onClick={() => citationCtx.onInspectSource(source)}
+            className="chat-inline-citation"
+            title={`Inspect ${source.title || `Source ${num}`}`}
+            style={{ border: "none", cursor: "pointer" }}
+          >
+            [{match[10]}]
+          </button>
+        );
+      } else {
+        parts.push(
+          <span key={match.index} className="chat-inline-citation">
+            [{match[10]}]
+          </span>
+        );
+      }
     } else if (match[11] !== undefined) {
       // Italic *text*
       parts.push(
@@ -133,8 +167,9 @@ function parseInline(text) {
 /**
  * Splits raw content into block elements (Code blocks, Headers, Lists, Paragraphs, HRs, Tables).
  */
-export function MarkdownRenderer({ content }) {
+export function MarkdownRenderer({ content, sources, onInspectSource }) {
   if (!content) return null;
+  const renderInline = (t) => parseInline(t, { sources, onInspectSource });
 
   // 1. Separate code fences ```lang\ncode\n```
   const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
@@ -226,7 +261,7 @@ export function MarkdownRenderer({ content }) {
                     <li key={idx} className="chat-md-li">
                       {it.lines.map((ln, lIdx) => (
                         <div key={lIdx} className="chat-md-li-line">
-                          {parseInline(ln)}
+                          {renderInline(ln)}
                         </div>
                       ))}
                     </li>
@@ -240,7 +275,7 @@ export function MarkdownRenderer({ content }) {
                     <li key={idx} value={it.num} className="chat-md-li">
                       {it.lines.map((ln, lIdx) => (
                         <div key={lIdx} className="chat-md-li-line">
-                          {parseInline(ln)}
+                          {renderInline(ln)}
                         </div>
                       ))}
                     </li>
@@ -293,7 +328,7 @@ export function MarkdownRenderer({ content }) {
             flushList();
             renderedElements.push(
               <h4 key={`h4-${i}`} className="chat-md-h4">
-                {parseInline(line.slice(5))}
+                {renderInline(line.slice(5))}
               </h4>
             );
             continue;
@@ -302,7 +337,7 @@ export function MarkdownRenderer({ content }) {
             flushList();
             renderedElements.push(
               <h3 key={`h3-${i}`} className="chat-md-h3">
-                {parseInline(line.slice(4))}
+                {renderInline(line.slice(4))}
               </h3>
             );
             continue;
@@ -311,7 +346,7 @@ export function MarkdownRenderer({ content }) {
             flushList();
             renderedElements.push(
               <h2 key={`h2-${i}`} className="chat-md-h2">
-                {parseInline(line.slice(3))}
+                {renderInline(line.slice(3))}
               </h2>
             );
             continue;
@@ -320,7 +355,7 @@ export function MarkdownRenderer({ content }) {
             flushList();
             renderedElements.push(
               <h1 key={`h1-${i}`} className="chat-md-h1">
-                {parseInline(line.slice(2))}
+                {renderInline(line.slice(2))}
               </h1>
             );
             continue;
@@ -331,7 +366,7 @@ export function MarkdownRenderer({ content }) {
             flushList();
             renderedElements.push(
               <blockquote key={`bq-${i}`} className="chat-md-blockquote">
-                {parseInline(line.slice(2))}
+                {renderInline(line.slice(2))}
               </blockquote>
             );
             continue;
@@ -381,7 +416,7 @@ export function MarkdownRenderer({ content }) {
                             style={{ textAlign: alignments[hIdx] || "left" }}
                             className="chat-md-th"
                           >
-                            {parseInline(h)}
+                            {renderInline(h)}
                           </th>
                         ))}
                       </tr>
@@ -395,7 +430,7 @@ export function MarkdownRenderer({ content }) {
                               style={{ textAlign: alignments[cIdx] || "left" }}
                               className="chat-md-td"
                             >
-                              {parseInline(row[cIdx] || "")}
+                              {renderInline(row[cIdx] || "")}
                             </td>
                           ))}
                         </tr>
@@ -420,7 +455,7 @@ export function MarkdownRenderer({ content }) {
           flushList();
           renderedElements.push(
             <p key={`p-${i}`} className="chat-md-p">
-              {parseInline(line)}
+              {renderInline(line)}
             </p>
           );
         }

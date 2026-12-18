@@ -183,7 +183,20 @@ export function MessageItem({
 
         <div className="chat-msg-text">
           {message.content ? (
-            <MarkdownRenderer content={message.content} />
+            <MarkdownRenderer
+              content={message.content}
+              sources={message.sources}
+              onInspectSource={
+                onInspectDoc
+                  ? (src) =>
+                      onInspectDoc({
+                        name: src.title || "Source Excerpt",
+                        content: src.snippet || src.text || src.title || "No excerpt available.",
+                        highlightText: src.snippet || "",
+                      })
+                  : undefined
+              }
+            />
           ) : (
             <div className="chat-typing-dots">
               <span className="typing-dot" />
