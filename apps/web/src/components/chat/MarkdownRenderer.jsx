@@ -1,6 +1,20 @@
 import React from "react";
+import katex from "katex";
+import "katex/dist/katex.min.css";
 import { CodeBlock } from "./CodeBlock";
 import { parseMarkdownTable } from "../../lib/utils/markdown-table.js";
+
+function renderKatexHtml(tex, displayMode = false) {
+  try {
+    return katex.renderToString(String(tex || "").trim(), {
+      displayMode,
+      throwOnError: false,
+      strict: false,
+    });
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Parses inline Markdown: bold (**text**), italic (*text*), inline code (`code`), 
@@ -11,12 +25,15 @@ function parseInline(text) {
 
   // Pattern matches:
   // 1. Line breaks: <br> or <br/>
-  // 2. Links: [text](url)
-  // 3. Bold: **text**
-  // 4. Inline code: `code`
-  // 5. Citation brackets: [1], [2], etc.
-  // 6. Italic: *text* (when not bold)
-  const regex = /(<br\s*\/?>|\[(.*?)\]\((.*?)\)|\*\*(.*?)\*\*|`([^`]+)`|\[(\d+)\]|\*([^*]+)\*)/gi;
+  // 2. Inline code: `code` (matched before math so `$` inside code isn't treated as LaTeX)
+  // 3. Display math on a single line: $$...$$ or \[...\]
+  // 4. Inline math: $...$ or \(...\)
+  // 5. Links: [text](url)
+  // 6. Bold: **text**
+  // 7. Citation brackets: [1], [2], etc.
+  // 8. Italic: *text* (when not bold)
+  const regex =
+    /(<br\s*\/?>|`([^`]+)`|\$\$([^$\n]+?)\$\$|\\\[([^\n]+?)\\\]|\\\(([^\n]+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$|\[(.*?)\]\((.*?)\)|\*\*(.*?)\*\*|\[(\d+)\]|\*([^*]+)\*)/gi;
 
   const parts = [];
   let lastIdx = 0;
@@ -29,45 +46,76 @@ function parseInline(text) {
 
     if (match[1].toLowerCase().startsWith("<br")) {
       parts.push(<br key={`br-${match.index}`} />);
-    } else if (match[1].startsWith("[") && match[3] !== undefined) {
+    } else if (match[2] !== undefined) {
+      // Inline code `code`
+      parts.push(
+        <code key={match.index} className="chat-inline-code">
+          {match[2]}
+        </code>
+      );
+    } else if (match[3] !== undefined || match[4] !== undefined) {
+      // Display math $$...$$ or \[...\]
+      const tex = match[3] ?? match[4];
+      const html = renderKatexHtml(tex, true);
+      if (html) {
+        parts.push(
+          <span
+            key={match.index}
+            className="chat-md-math-block"
+            style={{ display: "block", overflowX: "auto", padding: "6px 0", textAlign: "center" }}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        );
+      } else {
+        parts.push(match[1]);
+      }
+    } else if (match[5] !== undefined || match[6] !== undefined) {
+      // Inline math \(...\) or $...$
+      const tex = match[5] ?? match[6];
+      const html = renderKatexHtml(tex, false);
+      if (html) {
+        parts.push(
+          <span
+            key={match.index}
+            className="chat-md-math-inline"
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        );
+      } else {
+        parts.push(match[1]);
+      }
+    } else if (match[1].startsWith("[") && match[8] !== undefined) {
       // Link [text](url)
       parts.push(
         <a
           key={match.index}
-          href={match[3]}
+          href={match[8]}
           target="_blank"
           rel="noopener noreferrer"
           className="chat-md-link"
         >
-          {match[2]}
+          {match[7]}
         </a>
       );
-    } else if (match[4] !== undefined) {
+    } else if (match[9] !== undefined) {
       // Bold **text**
       parts.push(
         <strong key={match.index} className="chat-md-strong">
-          {parseInline(match[4])}
+          {parseInline(match[9])}
         </strong>
       );
-    } else if (match[5] !== undefined) {
-      // Inline code `code`
-      parts.push(
-        <code key={match.index} className="chat-inline-code">
-          {match[5]}
-        </code>
-      );
-    } else if (match[6] !== undefined) {
+    } else if (match[10] !== undefined) {
       // Citation marker [1]
       parts.push(
         <span key={match.index} className="chat-inline-citation">
-          [{match[6]}]
+          [{match[10]}]
         </span>
       );
-    } else if (match[7] !== undefined) {
+    } else if (match[11] !== undefined) {
       // Italic *text*
       parts.push(
         <em key={match.index} className="chat-md-em">
-          {match[7]}
+          {match[11]}
         </em>
       );
     }
@@ -116,9 +164,32 @@ export function MarkdownRenderer({ content }) {
     });
   }
 
+  // 1b. Split multi-line display math blocks ($$...$$ or \[...\]) out of text blocks
+  const expandedBlocks = [];
+  const displayMathRegex = /(?:^|\n)\s*(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])\s*(?=\n|$)/g;
+  for (const blk of blocks) {
+    if (blk.type !== "text") {
+      expandedBlocks.push(blk);
+      continue;
+    }
+    let mLast = 0;
+    let mMatch;
+    displayMathRegex.lastIndex = 0;
+    while ((mMatch = displayMathRegex.exec(blk.value)) !== null) {
+      if (mMatch.index > mLast) {
+        expandedBlocks.push({ type: "text", value: blk.value.slice(mLast, mMatch.index) });
+      }
+      expandedBlocks.push({ type: "math", tex: mMatch[1] ?? mMatch[2] });
+      mLast = displayMathRegex.lastIndex;
+    }
+    if (mLast < blk.value.length) {
+      expandedBlocks.push({ type: "text", value: blk.value.slice(mLast) });
+    }
+  }
+
   return (
     <div className="chat-markdown-container">
-      {blocks.map((block, bIdx) => {
+      {expandedBlocks.map((block, bIdx) => {
         if (block.type === "code") {
           return (
             <CodeBlock
@@ -126,6 +197,19 @@ export function MarkdownRenderer({ content }) {
               code={block.code}
               language={block.language}
             />
+          );
+        }
+        if (block.type === "math") {
+          const html = renderKatexHtml(block.tex, true);
+          return html ? (
+            <div
+              key={bIdx}
+              className="chat-md-math-block"
+              style={{ overflowX: "auto", padding: "8px 0", textAlign: "center" }}
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          ) : (
+            <p key={bIdx} className="chat-md-p">{block.tex}</p>
           );
         }
 
