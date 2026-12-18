@@ -31,7 +31,7 @@ def detect_file_type_by_content(content: bytes, filename: str = "") -> str:
     if content.startswith(b"%PDF-"):
         return "PDF"
 
-    # 2. Office OpenXML formats (DOCX, PPTX, XLSX) inside ZIP container
+    # 2. Office OpenXML formats (DOCX, PPTX, XLSX) or generic ZIP archive
     if content.startswith(b"PK\x03\x04"):
         try:
             with zipfile.ZipFile(io.BytesIO(content)) as zf:
@@ -42,6 +42,7 @@ def detect_file_type_by_content(content: bytes, filename: str = "") -> str:
                     return "PPTX"
                 if any("xl/workbook.xml" in name for name in namelist):
                     return "XLSX"
+                return "ZIP"
         except zipfile.BadZipFile:
             pass
 
