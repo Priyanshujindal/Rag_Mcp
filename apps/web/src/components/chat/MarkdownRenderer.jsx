@@ -149,7 +149,7 @@ function parseInline(text, citationCtx = {}) {
       // Italic *text*
       parts.push(
         <em key={match.index} className="chat-md-em">
-          {match[11]}
+          {parseInline(match[11], citationCtx)}
         </em>
       );
     }
