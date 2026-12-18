@@ -305,8 +305,17 @@ async def generate_deck(
         from app.core.config import get_settings
         settings = get_settings()
         candidates: List[tuple[Optional[str], Optional[str]]] = [(model_name, payload.provider)]
-        if settings.GROQ_API_KEY and payload.provider != "groq":
-            candidates.append(("qwen/qwen3.8-27b", "groq"))
+        if settings.GEMINI_API_KEY:
+            for gem_model in ("gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3.5-flash"):
+                if gem_model != model_name:
+                    candidates.append((gem_model, "gemini"))
+        if settings.OPENROUTER_API_KEY:
+            candidates.append(("nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter"))
+            candidates.append(("openrouter/free", "openrouter"))
+        if settings.GROQ_API_KEY:
+            candidates.append(("llama-3.3-70b-versatile", "groq"))
+            if model_name != "qwen/qwen3.8-27b":
+                candidates.append(("qwen/qwen3.8-27b", "groq"))
         if settings.CLOUDFLARE_API_TOKEN and settings.CLOUDFLARE_ACCOUNT_ID and payload.provider != "cloudflare":
             candidates.append(("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "cloudflare"))
 
@@ -314,13 +323,15 @@ async def generate_deck(
         for cand_model, cand_provider in candidates:
             try:
                 provider = get_llm_provider(model=cand_model, provider=cand_provider)
+                is_groq = cand_provider == "groq" or (cand_model or "").startswith(("qwen/", "llama-3"))
+                req_max_tokens = min(_PLANNER_MAX_TOKENS, 3000) if is_groq else _PLANNER_MAX_TOKENS
                 text = ""
                 async for chunk in provider.stream_chat(
                     messages=[ChatMessage(role="user", content=user_prompt)],
                     system_prompt=system_prompt,
                     model=cand_model,
                     temperature=0.5,
-                    max_tokens=_PLANNER_MAX_TOKENS,
+                    max_tokens=req_max_tokens,
                 ):
                     if chunk.delta:
                         text += chunk.delta

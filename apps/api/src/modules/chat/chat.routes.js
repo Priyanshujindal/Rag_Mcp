@@ -559,10 +559,8 @@ router.post("/", authenticate, tenantGuard, async (req, res, next) => {
                   }
 
                   const useStructuredDeck = fileIntent.fileType === "pptx" && isStructuredDeckMode(config);
-                  let genResult = null;
-                  if (useStructuredDeck) {
-                    try {
-                      genResult = await aiClient.generateDeck(
+                  const genResult = useStructuredDeck
+                    ? await aiClient.generateDeck(
                         workspaceId.toString(),
                         buildDeckRequest({
                           message: message.trim(),
@@ -573,25 +571,19 @@ router.post("/", authenticate, tenantGuard, async (req, res, next) => {
                           model: aiPayload.model,
                           provider: aiPayload.provider,
                         })
-                      );
-                    } catch (deckErr) {
-                      logger.warn({ err: deckErr.message, msg: "Structured deck generation failed; falling back to /files/generate" });
-                    }
-                  }
-                  if (!genResult) {
-                    genResult = await aiClient.generateFile(workspaceId.toString(), {
-                      fileType: fileIntent.fileType,
-                      title: fileIntent.title,
-                      filename: fileIntent.filename,
-                      content: genContent,
-                      slides,
-                      headers,
-                      rows,
-                      language: fileIntent.fileType,
-                      include_images: Boolean(fileIntent.includeImages),
-                      request: message.trim(),
-                    });
-                  }
+                      )
+                    : await aiClient.generateFile(workspaceId.toString(), {
+                        fileType: fileIntent.fileType,
+                        title: fileIntent.title,
+                        filename: fileIntent.filename,
+                        content: genContent,
+                        slides,
+                        headers,
+                        rows,
+                        language: fileIntent.fileType,
+                        include_images: Boolean(fileIntent.includeImages),
+                        request: message.trim(),
+                      });
 
                   if (genResult && genResult.content_base64) {
                     const fileBuf = Buffer.from(genResult.content_base64, "base64");

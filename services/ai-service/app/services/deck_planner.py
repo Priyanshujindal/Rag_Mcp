@@ -311,7 +311,8 @@ async def plan_deck(req: DeckRequest, material: str, call_llm: LlmCall, grounded
             )
         try:
             reply = await call_llm(system, prompt)
-            raw = extract_json_object(reply)
+            cleaned_reply = re.sub(r"<think>[\s\S]*?</think>", "", reply or "", flags=re.IGNORECASE).strip()
+            raw = extract_json_object(cleaned_reply or reply)
             deck = normalize_deck(raw, req, n_slides)
             return PlanResult(deck=deck, planner="llm", model=model, grounded=grounded)
         except (ValueError, ValidationError) as exc:
