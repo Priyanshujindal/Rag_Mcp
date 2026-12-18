@@ -50,6 +50,20 @@ export async function streamChatMessage({
   try {
     console.log("Sending chat request:", { message, knowledgeBaseId, conversationId, chatMode, model, provider, workspaceId, isThinking, isWebSearch, attachedDocument, attachedDocuments, options });
     
+    const sanitizeDocForChat = (doc) => {
+      if (!doc) return null;
+      const { previewUrl: _omitPreview, ...rest } = doc;
+      return rest;
+    };
+    const cleanDocs = Array.isArray(attachedDocuments)
+      ? attachedDocuments.map(sanitizeDocForChat).filter(Boolean)
+      : attachedDocument
+      ? [sanitizeDocForChat(attachedDocument)]
+      : null;
+    const cleanPrimaryDoc = attachedDocument
+      ? sanitizeDocForChat(attachedDocument)
+      : cleanDocs?.[0] || null;
+
     const response = await fetchWithTokenRefresh(`${BASE_URL}/chat`, {
       method: "POST",
       headers: {
@@ -76,8 +90,8 @@ export async function streamChatMessage({
         ),
         webSearch: isWebSearch,
         isThinking,
-        attachedDocument: attachedDocument || (attachedDocuments?.[0] || null),
-        attachedDocuments: attachedDocuments || (attachedDocument ? [attachedDocument] : null),
+        attachedDocument: cleanPrimaryDoc,
+        attachedDocuments: cleanDocs,
         history: [],
         options: {
           max_tokens: 4096,

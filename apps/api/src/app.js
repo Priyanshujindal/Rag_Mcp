@@ -126,9 +126,9 @@ export function createApp() {
   });
   app.use(globalRateLimiter);
 
-  // 6. Body Parsers with 1MB limit
-  app.use(express.json({ limit: "1mb" }));
-  app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+  // 6. Body Parsers with 10MB limit (supports large attached document extracts)
+  app.use(express.json({ limit: "10mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "10mb" }));
   app.use(cookieParser());
 
   // 7. NoSQL Injection Defense (inspects body, query, params)
