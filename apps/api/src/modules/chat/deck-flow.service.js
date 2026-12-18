@@ -128,8 +128,5 @@ export function deckFailureNote(err) {
   if (code === "DECK_PLANNING_FAILED" && err?.message && /busy|high demand|too long/i.test(err.message)) {
     return "⚠️ The AI model is busy right now, so the presentation file could not be created. Please try again in a moment.";
   }
-  if (err?.message) {
-    return `⚠️ I couldn't create the presentation file this time (${String(err.message).slice(0, 140)}). Please try again.`;
-  }
   return "⚠️ I couldn't create the presentation file this time. Please try again.";
 }
