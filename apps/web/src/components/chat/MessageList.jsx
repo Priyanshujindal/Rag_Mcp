@@ -1,7 +1,7 @@
-import React, { useRef, useState, useMemo } from "react";
+import React, { useRef, useState, useMemo, useEffect } from "react";
 import { Bot, Plus, Brain, Globe, Mic, Paperclip, FileText, Loader2, X } from "lucide-react";
 import { MessageItem } from "./MessageItem";
-import { parseDocumentFile, parseDocumentFiles } from "@/lib/api/chat";
+import { parseDocumentFile, parseDocumentFiles, extractFilesFromClipboard } from "@/lib/api/chat";
 
 const STARTER_PROMPTS = [
   "Create a PDF summarizing the key points from my uploaded documents",
@@ -48,6 +48,7 @@ export function MessageList({
 }) {
   const fileInputRef = useRef(null);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   const filesToDisplay = useMemo(() => {
     if (Array.isArray(attachedFiles) && attachedFiles.length > 0) {
@@ -59,10 +60,10 @@ export function MessageList({
     return [];
   }, [attachedFiles, attachedFile]);
 
-  const handleFileSelect = async (e) => {
-    const files = e.target.files;
+  const processFiles = async (files) => {
     if (!files || !files.length) return;
     try {
+      setUploadError("");
       setIsUploadingFile(true);
       const parsedList = await parseDocumentFiles(files);
       if (onAddFiles) {
@@ -71,11 +72,16 @@ export function MessageList({
         setAttachedFile(parsedList[0]);
       }
     } catch (err) {
-      console.error("Failed to parse file:", err);
+      console.error("Failed to parse file(s):", err);
+      setUploadError(err.message || "Failed to read attached file");
     } finally {
       setIsUploadingFile(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     }
+  };
+
+  const handleFileSelect = async (e) => {
+    await processFiles(e.target.files);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleDragOver = (e) => {
@@ -86,22 +92,29 @@ export function MessageList({
   const handleDrop = async (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const files = e.dataTransfer.files;
-    if (!files || !files.length) return;
-    try {
-      setIsUploadingFile(true);
-      const parsedList = await parseDocumentFiles(files);
-      if (onAddFiles) {
-        onAddFiles(parsedList);
-      } else if (setAttachedFile) {
-        setAttachedFile(parsedList[0]);
-      }
-    } catch (err) {
-      console.error("Failed to parse dropped files:", err);
-    } finally {
-      setIsUploadingFile(false);
-    }
+    await processFiles(e.dataTransfer.files);
   };
+
+  // Handle Ctrl+V screenshot/file paste on the welcome screen
+  useEffect(() => {
+    if (messages && messages.length > 0) return undefined;
+    const onWindowPaste = (e) => {
+      const target = e.target;
+      const isOtherInput =
+        target &&
+        !target.classList?.contains("chatgpt-bar-input") &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if (isOtherInput) return;
+
+      const pastedFiles = extractFilesFromClipboard(e.clipboardData);
+      if (pastedFiles.length > 0) {
+        e.preventDefault();
+        processFiles(pastedFiles);
+      }
+    };
+    window.addEventListener("paste", onWindowPaste);
+    return () => window.removeEventListener("paste", onWindowPaste);
+  }, [messages, onAddFiles, setAttachedFile]);
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter") {
@@ -138,7 +151,15 @@ export function MessageList({
                 onClick={() => onInspectDoc && onInspectDoc(doc)}
                 title="Click to inspect extracted text"
               >
-                <FileText size={14} className="file-badge-icon" />
+                {doc.previewUrl ? (
+                  <img
+                    src={doc.previewUrl}
+                    alt={doc.name}
+                    style={{ width: 18, height: 18, objectFit: "cover", borderRadius: 4, flexShrink: 0 }}
+                  />
+                ) : (
+                  <FileText size={14} className="file-badge-icon" />
+                )}
                 <span className="file-badge-name" title={doc.name}>
                   {doc.name}
                 </span>
@@ -164,6 +185,20 @@ export function MessageList({
           </div>
         )}
 
+        {uploadError && (
+          <div className="composer-uploading-indicator hero-uploading" style={{ color: "var(--danger, #f87171)" }}>
+            <span>{uploadError}</span>
+            <button
+              type="button"
+              className="file-badge-remove-btn"
+              onClick={() => setUploadError("")}
+              aria-label="Dismiss upload error"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
+
         {isUploadingFile && (
           <div className="composer-uploading-indicator hero-uploading">
             <Loader2 size={13} className="spin" />
@@ -176,7 +211,6 @@ export function MessageList({
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".pdf,.txt,.csv,.tsv,.md,.json"
             style={{ display: "none" }}
             onChange={handleFileSelect}
           />
@@ -184,8 +218,8 @@ export function MessageList({
           <button
             type="button"
             className="input-bar-btn"
-            title="Attach document (PDF, TXT, CSV) to chat"
-            aria-label="Attach document"
+            title="Attach any file or image (or paste a screenshot with Ctrl+V)"
+            aria-label="Attach any file or image"
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploadingFile}
           >

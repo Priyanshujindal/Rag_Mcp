@@ -498,9 +498,14 @@ async def parse_document(
         filename = body.filename or "uploaded_document"
         mime_type = getattr(body, "mime_type", "") or ""
 
-        doc = extract_document(content, filename=filename, max_file_mb=20, mime_type=mime_type)
-        text = "\n\n".join(s.text for s in doc.sections)
-        pages = max(1, len(doc.sections))
+        try:
+            doc = extract_document(content, filename=filename, max_file_mb=20, mime_type=mime_type)
+            text = "\n\n".join(s.text for s in doc.sections)
+            pages = max(1, len(doc.sections))
+        except ValueError as extract_err:
+            # Graceful fallback for scanned PDFs, empty files, or unusual formats in chat attachments
+            text = f"[File: {filename} | Size: {len(content)} bytes | Note: {extract_err}]"
+            pages = 1
 
         return {
             "filename": filename,

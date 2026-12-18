@@ -78,6 +78,7 @@ class ParseDocumentRequest(BaseModel):
 
     filename: str = Field(..., description="Uploaded file name")
     content_base64: str = Field(..., description="Base64-encoded document content")
+    mime_type: Optional[str] = Field(default="", description="Optional MIME type of uploaded file")
     mime_type: Optional[str] = Field(default=None, description="MIME type if known")
 
 

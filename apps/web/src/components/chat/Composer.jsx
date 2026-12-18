@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState, useMemo } from "react";
 import { Plus, Brain, Globe, Mic, ArrowUp, Square, Paperclip, FileText, Loader2, X, Plug } from "lucide-react";
-import { parseDocumentFile, parseDocumentFiles } from "@/lib/api/chat";
+import { parseDocumentFile, parseDocumentFiles, extractFilesFromClipboard } from "@/lib/api/chat";
 
 /**
  * Chat input composer bar with text auto-resize, voice, think toggle, web search toggle, multi-file attachments, and send button.
@@ -54,6 +54,7 @@ export function Composer({
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   const filesToDisplay = useMemo(() => {
     if (Array.isArray(attachedFiles) && attachedFiles.length > 0) {
@@ -68,6 +69,7 @@ export function Composer({
   const processFiles = async (files) => {
     if (!files || !files.length) return;
     try {
+      setUploadError("");
       setIsUploadingFile(true);
       const parsedList = await parseDocumentFiles(files);
       if (onAddFiles) {
@@ -77,6 +79,7 @@ export function Composer({
       }
     } catch (err) {
       console.error("Failed to parse file(s):", err);
+      setUploadError(err.message || "Failed to read attached file");
     } finally {
       setIsUploadingFile(false);
     }
@@ -98,36 +101,25 @@ export function Composer({
     await processFiles(e.dataTransfer.files);
   };
 
-  const handlePaste = async (e) => {
-    const clipboardData = e.clipboardData;
-    if (!clipboardData) return;
+  // Handle Ctrl+V screenshot/file paste anywhere in the chat view
+  useEffect(() => {
+    const onWindowPaste = (e) => {
+      const target = e.target;
+      const isOtherInput =
+        target &&
+        target !== textareaRef.current &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if (isOtherInput) return;
 
-    const pastedFiles = [];
-    if (clipboardData.items && clipboardData.items.length > 0) {
-      for (const item of Array.from(clipboardData.items)) {
-        if (item.kind === "file") {
-          const rawFile = item.getAsFile();
-          if (rawFile) {
-            const isGenericImage = !rawFile.name || rawFile.name === "image.png";
-            if (isGenericImage && rawFile.type.startsWith("image/")) {
-              const ext = rawFile.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
-              const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, "");
-              pastedFiles.push(new File([rawFile], `screenshot-${stamp}.${ext}`, { type: rawFile.type }));
-            } else {
-              pastedFiles.push(rawFile);
-            }
-          }
-        }
+      const pastedFiles = extractFilesFromClipboard(e.clipboardData);
+      if (pastedFiles.length > 0) {
+        e.preventDefault();
+        processFiles(pastedFiles);
       }
-    } else if (clipboardData.files && clipboardData.files.length > 0) {
-      pastedFiles.push(...Array.from(clipboardData.files));
-    }
-
-    if (pastedFiles.length > 0) {
-      e.preventDefault();
-      await processFiles(pastedFiles);
-    }
-  };
+    };
+    window.addEventListener("paste", onWindowPaste);
+    return () => window.removeEventListener("paste", onWindowPaste);
+  }, [onAddFiles, setAttachedFile]);
 
   // Auto-resize textarea to fit content and snap back on send/clear
   useEffect(() => {
@@ -193,6 +185,20 @@ export function Composer({
         </div>
       )}
 
+      {uploadError && (
+        <div className="composer-uploading-indicator" style={{ color: "var(--danger, #f87171)" }}>
+          <span>{uploadError}</span>
+          <button
+            type="button"
+            className="file-badge-remove-btn"
+            onClick={() => setUploadError("")}
+            aria-label="Dismiss upload error"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
+
       {isUploadingFile && (
         <div className="composer-uploading-indicator">
           <Loader2 size={13} className="spin" />
@@ -239,7 +245,6 @@ export function Composer({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
         />
 
         <div className="chat-input-actions">

@@ -260,6 +260,39 @@ function readFileAsDataUrl(file) {
 }
 
 /**
+ * Extracts pasted files/screenshots from a ClipboardEvent's clipboardData.
+ * Normalizes generic clipboard screenshot names (e.g. "image.png") to a timestamped filename.
+ * @param {DataTransfer|null|undefined} clipboardData
+ * @returns {File[]}
+ */
+export function extractFilesFromClipboard(clipboardData) {
+  if (!clipboardData) return [];
+  const files = [];
+
+  if (clipboardData.items && clipboardData.items.length > 0) {
+    for (const item of Array.from(clipboardData.items)) {
+      if (item.kind === "file") {
+        const rawFile = item.getAsFile();
+        if (rawFile) {
+          const isGenericImage = !rawFile.name || rawFile.name === "image.png" || rawFile.name === "blob";
+          if (isGenericImage && rawFile.type.startsWith("image/")) {
+            const ext = rawFile.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+            const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, "");
+            files.push(new File([rawFile], `screenshot-${stamp}.${ext}`, { type: rawFile.type }));
+          } else {
+            files.push(rawFile);
+          }
+        }
+      }
+    }
+  } else if (clipboardData.files && clipboardData.files.length > 0) {
+    files.push(...Array.from(clipboardData.files));
+  }
+
+  return files;
+}
+
+/**
  * Parses an ad-hoc attached file (documents, spreadsheets, presentations, code, text, or images).
  * For text-based files, reads directly in the browser; for rich/binary/image files, uses the backend parser.
  * @param {File} file
@@ -300,34 +333,63 @@ export async function parseDocumentFile(file) {
   const formData = new FormData();
   formData.append("file", file);
 
-  const [res, previewUrl] = await Promise.all([
-    fetchWithTokenRefresh(`${BASE_URL}/chat/parse-document`, {
-      method: "POST",
-      headers: {
-        ...(token && { Authorization: `Bearer ${token}` }),
-        ...(workspaceId && { "X-Workspace-Id": workspaceId }),
-      },
-      credentials: "include",
-      body: formData,
-    }),
-    previewPromise,
-  ]);
+  try {
+    const [res, previewUrl] = await Promise.all([
+      fetchWithTokenRefresh(`${BASE_URL}/chat/parse-document`, {
+        method: "POST",
+        headers: {
+          ...(token && { Authorization: `Bearer ${token}` }),
+          ...(workspaceId && { "X-Workspace-Id": workspaceId }),
+        },
+        credentials: "include",
+        body: formData,
+      }),
+      previewPromise,
+    ]);
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || "Failed to parse document");
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      if (isImage && previewUrl) {
+        const fallback = `[Image Attached: ${file.name} (${Math.round(file.size / 1024)} KB)]`;
+        return {
+          name: file.name,
+          content: fallback,
+          size: file.size,
+          type: file.type || "image/png",
+          characterCount: fallback.length,
+          pages: 1,
+          previewUrl,
+        };
+      }
+      throw new Error(err.message || "Failed to parse document");
+    }
+
+    const data = await res.json();
+    return {
+      name: file.name,
+      content: data.text || "",
+      size: file.size,
+      type: file.type || ext || "application/octet-stream",
+      characterCount: data.characterCount || (data.text || "").length,
+      pages: data.pages || 1,
+      ...(previewUrl ? { previewUrl } : {}),
+    };
+  } catch (err) {
+    const previewUrl = await previewPromise;
+    if (isImage && previewUrl) {
+      const fallback = `[Image Attached: ${file.name} (${Math.round(file.size / 1024)} KB)]`;
+      return {
+        name: file.name,
+        content: fallback,
+        size: file.size,
+        type: file.type || "image/png",
+        characterCount: fallback.length,
+        pages: 1,
+        previewUrl,
+      };
+    }
+    throw err;
   }
-
-  const data = await res.json();
-  return {
-    name: file.name,
-    content: data.text || "",
-    size: file.size,
-    type: file.type || ext || "application/octet-stream",
-    characterCount: data.characterCount || (data.text || "").length,
-    pages: data.pages || 1,
-    ...(previewUrl ? { previewUrl } : {}),
-  };
 }
 
 /**
