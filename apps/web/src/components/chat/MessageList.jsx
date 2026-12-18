@@ -327,6 +327,18 @@ export function MessageList({
             isListening={isListening}
           />
         ))}
+        {isTyping && (
+          <div className="chatgpt-msg-assistant">
+            <div className="chat-typing-avatar">
+              <Bot size={17} />
+            </div>
+            <div className="chat-typing-dots">
+              <span className="typing-dot" />
+              <span className="typing-dot" />
+              <span className="typing-dot" />
+            </div>
+          </div>
+        )}
         <div ref={messagesEndRef} />
       </div>
     </div>
