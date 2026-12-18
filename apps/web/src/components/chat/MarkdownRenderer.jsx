@@ -6,7 +6,11 @@ import { parseMarkdownTable } from "../../lib/utils/markdown-table.js";
 
 function renderKatexHtml(tex, displayMode = false) {
   try {
-    return katex.renderToString(String(tex || "").trim(), {
+    // Strip unsupported @{...} column specifiers in \begin{array}{...} for KaTeX compatibility
+    const normalized = String(tex || "")
+      .trim()
+      .replace(/(\\begin\{array\}\{[^}]*?)@\{[^}]*\}/g, "$1");
+    return katex.renderToString(normalized, {
       displayMode,
       throwOnError: false,
       strict: false,
@@ -199,9 +203,10 @@ export function MarkdownRenderer({ content, sources, onInspectSource }) {
     });
   }
 
-  // 1b. Split multi-line display math blocks ($$...$$ or \[...\]) out of text blocks
+  // 1b. Split display math blocks ($$...$$, \[...\], or bare \begin{...}...\end{...}) out of text blocks
   const expandedBlocks = [];
-  const displayMathRegex = /(?:^|\n)\s*(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])\s*(?=\n|$)/g;
+  const displayMathRegex =
+    /(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|(\\begin\{(array|aligned|align\*?|gather\*?|cases|matrix|pmatrix|bmatrix|vmatrix|Vmatrix|equation\*?)\}[\s\S]+?\\end\{\4\}))/g;
   for (const blk of blocks) {
     if (blk.type !== "text") {
       expandedBlocks.push(blk);
