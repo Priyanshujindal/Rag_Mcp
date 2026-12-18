@@ -483,7 +483,7 @@ async def generate_title(
 @router.post(
     "/parse-document",
     summary="Parse ad-hoc document text",
-    description="Extracts raw text from an attached PDF, TXT, or CSV file for ad-hoc chat analysis.",
+    description="Extracts raw text or vision description from any attached document, spreadsheet, presentation, code file, or image.",
 )
 async def parse_document(
     body: ParseDocumentRequest,
@@ -492,22 +492,15 @@ async def parse_document(
 ):
     """POST /parse-document - Extract text from ad-hoc uploaded document."""
     try:
+        from app.ingestion.extractors import extract_document
+
         content = base64.b64decode(body.content_base64)
         filename = body.filename or "uploaded_document"
-        ext = filename.lower().split(".")[-1] if "." in filename else ""
+        mime_type = getattr(body, "mime_type", "") or ""
 
-        text = ""
-        pages = 1
-        if ext == "pdf":
-            doc = extract_pdf(content, filename=filename)
-            text = "\n\n".join(s.text for s in doc.sections)
-            pages = len(doc.sections)
-        elif ext in ("csv", "tsv"):
-            doc = extract_csv(content, filename=filename)
-            text = "\n\n".join(s.text for s in doc.sections)
-        else:
-            doc = extract_txt(content, filename=filename)
-            text = "\n\n".join(s.text for s in doc.sections)
+        doc = extract_document(content, filename=filename, max_file_mb=20, mime_type=mime_type)
+        text = "\n\n".join(s.text for s in doc.sections)
+        pages = max(1, len(doc.sections))
 
         return {
             "filename": filename,

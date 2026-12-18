@@ -65,8 +65,7 @@ export function Composer({
     return [];
   }, [attachedFiles, attachedFile]);
 
-  const handleFileSelect = async (e) => {
-    const files = e.target.files;
+  const processFiles = async (files) => {
     if (!files || !files.length) return;
     try {
       setIsUploadingFile(true);
@@ -77,11 +76,15 @@ export function Composer({
         setAttachedFile(parsedList[0]);
       }
     } catch (err) {
-      console.error("Failed to parse file:", err);
+      console.error("Failed to parse file(s):", err);
     } finally {
       setIsUploadingFile(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     }
+  };
+
+  const handleFileSelect = async (e) => {
+    await processFiles(e.target.files);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleDragOver = (e) => {
@@ -92,20 +95,37 @@ export function Composer({
   const handleDrop = async (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const files = e.dataTransfer.files;
-    if (!files || !files.length) return;
-    try {
-      setIsUploadingFile(true);
-      const parsedList = await parseDocumentFiles(files);
-      if (onAddFiles) {
-        onAddFiles(parsedList);
-      } else if (setAttachedFile) {
-        setAttachedFile(parsedList[0]);
+    await processFiles(e.dataTransfer.files);
+  };
+
+  const handlePaste = async (e) => {
+    const clipboardData = e.clipboardData;
+    if (!clipboardData) return;
+
+    const pastedFiles = [];
+    if (clipboardData.items && clipboardData.items.length > 0) {
+      for (const item of Array.from(clipboardData.items)) {
+        if (item.kind === "file") {
+          const rawFile = item.getAsFile();
+          if (rawFile) {
+            const isGenericImage = !rawFile.name || rawFile.name === "image.png";
+            if (isGenericImage && rawFile.type.startsWith("image/")) {
+              const ext = rawFile.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+              const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, "");
+              pastedFiles.push(new File([rawFile], `screenshot-${stamp}.${ext}`, { type: rawFile.type }));
+            } else {
+              pastedFiles.push(rawFile);
+            }
+          }
+        }
       }
-    } catch (err) {
-      console.error("Failed to parse dropped files:", err);
-    } finally {
-      setIsUploadingFile(false);
+    } else if (clipboardData.files && clipboardData.files.length > 0) {
+      pastedFiles.push(...Array.from(clipboardData.files));
+    }
+
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      await processFiles(pastedFiles);
     }
   };
 
@@ -139,7 +159,15 @@ export function Composer({
               onClick={() => onInspectDoc && onInspectDoc(doc)}
               title="Click to inspect extracted text"
             >
-              <FileText size={14} className="file-badge-icon" />
+              {doc.previewUrl ? (
+                <img
+                  src={doc.previewUrl}
+                  alt={doc.name}
+                  style={{ width: 18, height: 18, objectFit: "cover", borderRadius: 4, flexShrink: 0 }}
+                />
+              ) : (
+                <FileText size={14} className="file-badge-icon" />
+              )}
               <span className="file-badge-name" title={doc.name}>
                 {doc.name}
               </span>
@@ -177,7 +205,6 @@ export function Composer({
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".pdf,.txt,.csv,.tsv,.md,.json"
           style={{ display: "none" }}
           onChange={handleFileSelect}
         />
@@ -185,8 +212,8 @@ export function Composer({
         <button
           type="button"
           className="btn btn-ghost btn-icon chat-icon-round-btn composer-clip-btn"
-          aria-label="Attach document (PDF, TXT, CSV) to chat"
-          title="Attach document (PDF, TXT, CSV) to talk with it"
+          aria-label="Attach any file or image to chat"
+          title="Attach any file or image (or paste a screenshot with Ctrl+V)"
           onClick={() => fileInputRef.current?.click()}
           disabled={isUploadingFile}
         >
@@ -212,6 +239,7 @@ export function Composer({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
         />
 
         <div className="chat-input-actions">

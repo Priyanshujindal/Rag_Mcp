@@ -469,7 +469,6 @@ export default function KnowledgeBasesPage() {
         <input
           ref={fileRef}
           type="file"
-          accept=".pdf,.docx,.txt,.csv"
           className="kb-file-input"
           onChange={(e) => handleFileUpload(e.target.files)}
         />
@@ -478,7 +477,7 @@ export default function KnowledgeBasesPage() {
         </div>
         <div className="kb-upload-heading">Drop your documents here, or browse</div>
         <div className="kb-upload-subtext">
-          PDF, DOCX, TXT, CSV up to 20MB {activeTargetKb ? `• Target: ${activeTargetKb.name}` : ""}
+          All document, spreadsheet, presentation, code, image & text files up to 20MB {activeTargetKb ? `• Target: ${activeTargetKb.name}` : ""}
         </div>
       </div>
 

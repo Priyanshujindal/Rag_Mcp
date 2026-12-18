@@ -237,18 +237,41 @@ export async function streamChatMessage({
   }
 }
 
+const TEXT_FILE_EXTENSIONS = new Set([
+  "txt", "csv", "tsv", "md", "markdown", "json", "jsonl", "yaml", "yml",
+  "xml", "svg", "html", "htm", "css", "scss", "less", "js", "jsx", "mjs",
+  "cjs", "ts", "tsx", "py", "java", "c", "cpp", "h", "hpp", "cs", "go",
+  "rs", "rb", "php", "swift", "kt", "sql", "sh", "bash", "zsh", "ps1",
+  "bat", "ini", "cfg", "conf", "toml", "env", "log", "rtf", "tex",
+  "graphql", "proto",
+]);
+
+const IMAGE_FILE_EXTENSIONS = new Set([
+  "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "tif", "ico",
+]);
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => resolve(typeof e.target?.result === "string" ? e.target.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
 /**
- * Parses an ad-hoc attached file (PDF, TXT, CSV, MD, JSON).
- * For text-based files, reads directly in the browser; for PDFs, uses the backend parser.
+ * Parses an ad-hoc attached file (documents, spreadsheets, presentations, code, text, or images).
+ * For text-based files, reads directly in the browser; for rich/binary/image files, uses the backend parser.
  * @param {File} file
- * @returns {Promise<{ name: string, content: string, size: number, type: string, characterCount: number, pages: number }>}
+ * @returns {Promise<{ name: string, content: string, size: number, type: string, characterCount: number, pages: number, previewUrl?: string|null }>}
  */
 export async function parseDocumentFile(file) {
   if (!file) throw new Error("No file provided");
   const ext = (file.name.split(".").pop() || "").toLowerCase();
+  const mime = (file.type || "").toLowerCase();
 
-  // Instant browser reading for text/csv/markdown/json files
-  if (["txt", "csv", "tsv", "md", "json"].includes(ext)) {
+  // Instant browser reading for plain-text and code files
+  if (TEXT_FILE_EXTENSIONS.has(ext) || mime.startsWith("text/")) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -257,7 +280,7 @@ export async function parseDocumentFile(file) {
           name: file.name,
           content: text,
           size: file.size,
-          type: file.type || ext,
+          type: file.type || ext || "text/plain",
           characterCount: text.length,
           pages: 1,
         });
@@ -267,22 +290,28 @@ export async function parseDocumentFile(file) {
     });
   }
 
-  // Upload to backend parser for PDF or rich document formats
+  const isImage = mime.startsWith("image/") || IMAGE_FILE_EXTENSIONS.has(ext);
+  const previewPromise = isImage ? readFileAsDataUrl(file) : Promise.resolve(null);
+
+  // Upload to backend parser for PDF, Office docs, images/screenshots, or other files
   const BASE_URL = import.meta.env.VITE_API_URL || "/api/v1";
   const token = getAccessToken();
   const workspaceId = getActiveWorkspaceId();
   const formData = new FormData();
   formData.append("file", file);
 
-  const res = await fetchWithTokenRefresh(`${BASE_URL}/chat/parse-document`, {
-    method: "POST",
-    headers: {
-      ...(token && { Authorization: `Bearer ${token}` }),
-      ...(workspaceId && { "X-Workspace-Id": workspaceId }),
-    },
-    credentials: "include",
-    body: formData,
-  });
+  const [res, previewUrl] = await Promise.all([
+    fetchWithTokenRefresh(`${BASE_URL}/chat/parse-document`, {
+      method: "POST",
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...(workspaceId && { "X-Workspace-Id": workspaceId }),
+      },
+      credentials: "include",
+      body: formData,
+    }),
+    previewPromise,
+  ]);
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -294,9 +323,10 @@ export async function parseDocumentFile(file) {
     name: file.name,
     content: data.text || "",
     size: file.size,
-    type: file.type || "application/pdf",
+    type: file.type || ext || "application/octet-stream",
     characterCount: data.characterCount || (data.text || "").length,
     pages: data.pages || 1,
+    ...(previewUrl ? { previewUrl } : {}),
   };
 }
 

@@ -138,6 +138,22 @@ export function DocumentInspectorModal({ doc, onClose }) {
           </div>
         </div>
 
+        {doc.previewUrl && (
+          <div style={{ padding: "12px 20px 0", textAlign: "center" }}>
+            <img
+              src={doc.previewUrl}
+              alt={doc.name || "Uploaded image"}
+              style={{
+                maxWidth: "100%",
+                maxHeight: 240,
+                borderRadius: 8,
+                border: "1px solid var(--border)",
+                objectFit: "contain",
+              }}
+            />
+          </div>
+        )}
+
         {/* Search Bar */}
         <div className="doc-inspector-search-bar">
           <Search size={14} className="search-icon" />

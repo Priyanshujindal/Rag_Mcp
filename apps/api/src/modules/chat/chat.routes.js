@@ -91,9 +91,19 @@ router.post("/parse-document", authenticate, tenantGuard, upload.single("file"),
     }
     const filename = req.file.originalname || "attached_document";
     const ext = (filename.split(".").pop() || "").toLowerCase();
+    const mimetype = (req.file.mimetype || "").toLowerCase();
 
-    // Direct memory decoding for text-based files
-    if (["txt", "csv", "tsv", "md", "json"].includes(ext)) {
+    const textExtensions = new Set([
+      "txt", "csv", "tsv", "md", "markdown", "json", "jsonl", "yaml", "yml",
+      "xml", "svg", "html", "htm", "css", "scss", "less", "js", "jsx", "mjs",
+      "cjs", "ts", "tsx", "py", "java", "c", "cpp", "h", "hpp", "cs", "go",
+      "rs", "rb", "php", "swift", "kt", "sql", "sh", "bash", "zsh", "ps1",
+      "bat", "ini", "cfg", "conf", "toml", "env", "log", "rtf", "tex",
+      "graphql", "proto",
+    ]);
+
+    // Direct memory decoding for plain-text and code files
+    if (textExtensions.has(ext) || mimetype.startsWith("text/")) {
       const text = req.file.buffer.toString("utf-8");
       return res.json({
         filename,

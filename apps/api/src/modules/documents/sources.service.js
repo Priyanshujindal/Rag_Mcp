@@ -22,9 +22,9 @@ export function validateFileIntegrity(buffer, ext, _mimetype) {
     throw AppError.badRequest("File upload rejected: Executable files are strictly forbidden.");
   }
 
-  const allowedExtensions = [".pdf", ".docx", ".txt", ".csv"];
-  if (!allowedExtensions.includes(ext)) {
-    throw AppError.badRequest(`Unsupported file extension: ${ext}. Allowed: ${allowedExtensions.join(", ")}`);
+  const blockedExtensions = [".exe", ".dll", ".msi", ".com", ".scr", ".cpl"];
+  if (blockedExtensions.includes(ext)) {
+    throw AppError.badRequest(`Unsupported file extension: ${ext}. Executable files are not allowed.`);
   }
 
   // Deep header verification for PDF
@@ -35,10 +35,10 @@ export function validateFileIntegrity(buffer, ext, _mimetype) {
     }
   }
 
-  // Deep header verification for DOCX (standard ZIP archive PK..)
-  if (ext === ".docx") {
+  // Deep header verification for Office OpenXML (DOCX, PPTX, XLSX)
+  if ([".docx", ".pptx", ".xlsx", ".xlsm"].includes(ext)) {
     if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
-      throw AppError.badRequest("Invalid DOCX file structure.");
+      throw AppError.badRequest(`Invalid ${ext.slice(1).toUpperCase()} file structure.`);
     }
   }
 }

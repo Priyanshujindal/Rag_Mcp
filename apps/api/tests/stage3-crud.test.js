@@ -46,12 +46,17 @@ describe("Auth, Tenancy, and Core CRUD (Stage 3)", () => {
       }).not.toThrow();
     });
 
-    it("rejects unsupported extensions", () => {
+    it("rejects blocked executable extensions and accepts code/all other file types", () => {
+      const fakeBinary = Buffer.from("some non-MZ payload");
       const scriptBuffer = Buffer.from("console.log('hello')");
 
       expect(() => {
-        validateFileIntegrity(scriptBuffer, ".js", "text/javascript");
+        validateFileIntegrity(fakeBinary, ".exe", "application/x-msdownload");
       }).toThrow(/Unsupported file extension/);
+
+      expect(() => {
+        validateFileIntegrity(scriptBuffer, ".js", "text/javascript");
+      }).not.toThrow();
     });
   });
 

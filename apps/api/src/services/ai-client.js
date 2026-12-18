@@ -334,7 +334,7 @@ class AiServiceClient {
         content_base64: buffer.toString("base64"),
         mime_type: mimeType,
       },
-      timeoutMs: 15000,
+      timeoutMs: 30000,
       maxRetries: 1,
     });
   }

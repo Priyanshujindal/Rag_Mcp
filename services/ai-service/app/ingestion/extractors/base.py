@@ -31,17 +31,34 @@ def detect_file_type_by_content(content: bytes, filename: str = "") -> str:
     if content.startswith(b"%PDF-"):
         return "PDF"
 
-    # 2. DOCX: ZIP file containing word/document.xml
+    # 2. Office OpenXML formats (DOCX, PPTX, XLSX) inside ZIP container
     if content.startswith(b"PK\x03\x04"):
         try:
             with zipfile.ZipFile(io.BytesIO(content)) as zf:
                 namelist = zf.namelist()
                 if any("word/document.xml" in name for name in namelist):
                     return "DOCX"
+                if any("ppt/presentation.xml" in name for name in namelist):
+                    return "PPTX"
+                if any("xl/workbook.xml" in name for name in namelist):
+                    return "XLSX"
         except zipfile.BadZipFile:
             pass
 
-    # 3. HTML: Contains HTML opening/closing tags or doctype
+    # 3. Common image magic bytes (PNG, JPEG, GIF, WEBP, BMP, TIFF)
+    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    if (
+        content.startswith(b"\x89PNG\r\n\x1a\n")
+        or content.startswith(b"\xff\xd8\xff")
+        or content.startswith((b"GIF87a", b"GIF89a"))
+        or (content.startswith(b"RIFF") and content[8:12] == b"WEBP")
+        or content.startswith(b"BM")
+        or content.startswith((b"II*\x00", b"MM\x00*"))
+        or ext in {"png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "tif", "ico"}
+    ):
+        return "IMAGE"
+
+    # 4. HTML: Contains HTML opening/closing tags or doctype
     lower_sample = content[:4096].lower()
     if (
         b"<!doctype html" in lower_sample
@@ -52,14 +69,16 @@ def detect_file_type_by_content(content: bytes, filename: str = "") -> str:
     ):
         return "HTML"
 
-    # 4. Try decoding as UTF-8 text (CSV vs TXT)
-    try:
-        text_sample = content[:8192].decode("utf-8", errors="replace")
-    except Exception:
-        raise ValueError("Unsupported binary file format.")
+    # 5. Try decoding as UTF-8 text (CSV vs TXT); fall back to BINARY if mostly non-text bytes
+    sample = content[:8192]
+    null_ratio = sample.count(b"\x00") / max(1, len(sample))
+    if null_ratio > 0.05:
+        return "BINARY"
 
-    # 5. Check if CSV
-    if filename.lower().endswith(".csv") or ("," in text_sample and "\n" in text_sample):
+    text_sample = sample.decode("utf-8", errors="replace")
+
+    # 6. Check if CSV
+    if ext == "csv" or ("," in text_sample and "\n" in text_sample):
         lines = [line.strip() for line in text_sample.splitlines() if line.strip()]
         if len(lines) >= 2:
             first_commas = lines[0].count(",")
