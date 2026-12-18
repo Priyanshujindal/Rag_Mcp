@@ -1,5 +1,6 @@
 import base64
 import io
+import time
 import httpx
 from PIL import Image
 from app.core.config import get_settings
@@ -33,31 +34,39 @@ def _describe_image_with_gemini(api_key: str, content: bytes, mime_type: str, er
     }
 
     models = (
-        "gemini-2.5-flash",
-        "gemini-2.0-flash",
-        "gemini-flash-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-flash-lite-latest",
         "gemini-3.5-flash",
+        "gemini-flash-latest",
+        "gemini-3.8-flash",
     )
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        try:
-            with httpx.Client(timeout=12.0) as client:
-                resp = client.post(url, headers={"x-goog-api-key": api_key}, json=payload)
-            if resp.status_code == 200:
-                data = resp.json()
-                candidates = data.get("candidates") or []
-                if candidates:
-                    parts = candidates[0].get("content", {}).get("parts") or []
-                    text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
-                    if text:
-                        return text
-                errors.append(f"Gemini({model}):empty")
-            else:
-                errors.append(f"Gemini({model}):HTTP{resp.status_code}")
-                logger.warning(f"Gemini vision {model} returned HTTP {resp.status_code}")
-        except Exception as exc:
-            errors.append(f"Gemini({model}):{type(exc).__name__}")
-            logger.warning(f"Gemini vision failed on {model}: {exc}")
+        for attempt in range(2):
+            try:
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.post(url, headers={"x-goog-api-key": api_key}, json=payload)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    candidates = data.get("candidates") or []
+                    if candidates:
+                        parts = candidates[0].get("content", {}).get("parts") or []
+                        text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+                        if text:
+                            return text
+                    errors.append(f"Gemini({model}):empty")
+                    break
+                elif resp.status_code in (429, 503) and attempt == 0:
+                    time.sleep(1.0)
+                    continue
+                else:
+                    errors.append(f"Gemini({model}):HTTP{resp.status_code}")
+                    logger.warning(f"Gemini vision {model} returned HTTP {resp.status_code}")
+                    break
+            except Exception as exc:
+                errors.append(f"Gemini({model}):{type(exc).__name__}")
+                logger.warning(f"Gemini vision failed on {model}: {exc}")
+                break
 
     return ""
 
@@ -191,7 +200,7 @@ def extract_image(content: bytes, filename: str = "", mime_type: str = "") -> Ex
         vision_text = _describe_image_with_openai_vision(
             "https://openrouter.ai/api/v1/chat/completions",
             (settings.OPENROUTER_API_KEY or "").strip(),
-            ("google/gemini-2.0-flash-exp:free", "meta-llama/llama-4-scout:free"),
+            ("openrouter/free", "nvidia/nemotron-nano-12b-v2-vl:free"),
             content,
             resolved_mime,
             "OpenRouter",
