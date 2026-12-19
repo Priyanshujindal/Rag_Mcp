@@ -37,7 +37,7 @@ function parseInline(text, citationCtx = {}) {
   // 7. Citation brackets: [1], [2], etc.
   // 8. Italic: *text* (when not bold)
   const regex =
-    /(<br\s*\/?>|`([^`]+)`|\$\$([^$\n]+?)\$\$|\\\[([^\n]+?)\\\]|\\\(([^\n]+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$|\[(.*?)\]\((.*?)\)|\*\*(.*?)\*\*|\[(\d+)\]|\*([^*]+)\*)/gi;
+    /(<br\s*\/?>|`([^`]+)`|\$\$([^$\n]+?)\$\$|\\\[([^\n]+?)\\\]|\$\$([^$\n]+?)\$|\\\(([^\n]+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$|\[(.*?)\]\((.*?)\)|\*\*(.*?)\*\*|\[(\d+)\]|\*([^*]+)\*)/gi;
 
   const parts = [];
   let lastIdx = 0;
@@ -57,9 +57,9 @@ function parseInline(text, citationCtx = {}) {
           {match[2]}
         </code>
       );
-    } else if (match[3] !== undefined || match[4] !== undefined) {
-      // Display math $$...$$ or \[...\]
-      const tex = match[3] ?? match[4];
+    } else if (match[3] !== undefined || match[4] !== undefined || match[5] !== undefined) {
+      // Display math $$...$$, \[...\], or mismatched $$...$
+      const tex = match[3] ?? match[4] ?? match[5];
       const html = renderKatexHtml(tex, true);
       if (html) {
         parts.push(
@@ -73,9 +73,9 @@ function parseInline(text, citationCtx = {}) {
       } else {
         parts.push(match[1]);
       }
-    } else if (match[5] !== undefined || match[6] !== undefined) {
+    } else if (match[6] !== undefined || match[7] !== undefined) {
       // Inline math \(...\) or $...$
-      const tex = match[5] ?? match[6];
+      const tex = match[6] ?? match[7];
       const html = renderKatexHtml(tex, false);
       if (html) {
         parts.push(
@@ -88,29 +88,29 @@ function parseInline(text, citationCtx = {}) {
       } else {
         parts.push(match[1]);
       }
-    } else if (match[1].startsWith("[") && match[8] !== undefined) {
+    } else if (match[1].startsWith("[") && match[9] !== undefined) {
       // Link [text](url)
       parts.push(
         <a
           key={match.index}
-          href={match[8]}
+          href={match[9]}
           target="_blank"
           rel="noopener noreferrer"
           className="chat-md-link"
         >
-          {match[7]}
+          {match[8]}
         </a>
       );
-    } else if (match[9] !== undefined) {
+    } else if (match[10] !== undefined) {
       // Bold **text**
       parts.push(
         <strong key={match.index} className="chat-md-strong">
-          {parseInline(match[9], citationCtx)}
+          {parseInline(match[10], citationCtx)}
         </strong>
       );
-    } else if (match[10] !== undefined) {
+    } else if (match[11] !== undefined) {
       // Citation marker [1] -> open URL in new tab or inspect source excerpt
-      const num = parseInt(match[10], 10);
+      const num = parseInt(match[11], 10);
       const sources = citationCtx?.sources;
       const source = Array.isArray(sources) && num >= 1 ? sources[num - 1] : null;
       const hasUrl = source?.url && /^https?:\/\//i.test(source.url);
@@ -126,7 +126,7 @@ function parseInline(text, citationCtx = {}) {
             title={source.title || source.url}
             style={{ textDecoration: "none", cursor: "pointer" }}
           >
-            [{match[10]}]
+            [{match[11]}]
           </a>
         );
       } else if (source && citationCtx?.onInspectSource) {
@@ -139,21 +139,21 @@ function parseInline(text, citationCtx = {}) {
             title={`Inspect ${source.title || `Source ${num}`}`}
             style={{ border: "none", cursor: "pointer" }}
           >
-            [{match[10]}]
+            [{match[11]}]
           </button>
         );
       } else {
         parts.push(
           <span key={match.index} className="chat-inline-citation">
-            [{match[10]}]
+            [{match[11]}]
           </span>
         );
       }
-    } else if (match[11] !== undefined) {
+    } else if (match[12] !== undefined) {
       // Italic *text*
       parts.push(
         <em key={match.index} className="chat-md-em">
-          {parseInline(match[11], citationCtx)}
+          {parseInline(match[12], citationCtx)}
         </em>
       );
     }
@@ -219,7 +219,7 @@ export function MarkdownRenderer({ content, sources, onInspectSource }) {
       if (mMatch.index > mLast) {
         expandedBlocks.push({ type: "text", value: blk.value.slice(mLast, mMatch.index) });
       }
-      expandedBlocks.push({ type: "math", tex: mMatch[1] ?? mMatch[2] });
+      expandedBlocks.push({ type: "math", tex: mMatch[1] ?? mMatch[2] ?? mMatch[3] });
       mLast = displayMathRegex.lastIndex;
     }
     if (mLast < blk.value.length) {
