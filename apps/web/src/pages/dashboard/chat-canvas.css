@@ -189,7 +189,6 @@
 
 .chatgpt-messages-scroll {
   flex: 1;
-  min-height: 0;
   overflow-y: auto;
   width: 100%;
 }
@@ -197,7 +196,7 @@
 .chatgpt-messages-inner {
   max-width: 720px;
   margin: 0 auto;
-  padding: 24px 20px 32px;
+  padding: 24px 20px 140px;
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -1424,20 +1423,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 0;
   height: 100%;
-}
-
-.chat-canvas-messages-area .chatgpt-bottom-bar {
-  position: relative;
-  bottom: auto;
-  left: auto;
-  right: auto;
-  flex-shrink: 0;
-  width: 100%;
-  background: var(--bg-main);
-  padding: 12px 20px 18px;
-  pointer-events: auto;
 }
 
 .chatgpt-artifact-drawer {
