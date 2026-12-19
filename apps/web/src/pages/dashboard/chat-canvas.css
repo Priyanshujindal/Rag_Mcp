@@ -215,6 +215,14 @@
   display: flex;
   gap: 12px;
   align-items: flex-start;
+  width: 100%;
+  max-width: 100%;
+}
+
+.chatgpt-msg-assistant > .chat-msg-content-wrapper {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .chat-typing-avatar {
@@ -781,6 +789,7 @@
   line-height: 1.65;
   color: var(--text-primary, #e2e8f0);
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .chat-markdown-container {
@@ -983,6 +992,7 @@
 }
 
 .chatgpt-msg-edit-trigger {
+  order: -1;
   opacity: 0;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
