@@ -1,0 +1,58 @@
+/**
+ * Refined cinema-grade dark palettes shared between the landing HUD and lazy-loaded 3D scene.
+ * Kept strictly free of Three.js imports so Three.js stays isolated in the async 3D chunk.
+ */
+export const SCENE_PALETTES = {
+  quantum: {
+    id: "quantum",
+    label: "Abyss",
+    primary: "#38bdf8",
+    secondary: "#3b82f6",
+    accent: "#6366f1",
+    fog: "#03060d",
+    skyTop: "#02040a",
+    skyBottom: "#07101f",
+    coreInner: "#02050b",
+    rim: "#7dd3fc",
+    metal: "#1e293b",
+  },
+  obsidian: {
+    id: "obsidian",
+    label: "Obsidian",
+    primary: "#cbd5e1",
+    secondary: "#64748b",
+    accent: "#94a3b8",
+    fog: "#040507",
+    skyTop: "#020203",
+    skyBottom: "#0d1016",
+    coreInner: "#040507",
+    rim: "#e2e8f0",
+    metal: "#1f242d",
+  },
+  neural: {
+    id: "neural",
+    label: "Nocturne",
+    primary: "#a78bfa",
+    secondary: "#6366f1",
+    accent: "#818cf8",
+    fog: "#05030b",
+    skyTop: "#030207",
+    skyBottom: "#0e0820",
+    coreInner: "#07040f",
+    rim: "#c4b5fd",
+    metal: "#211c33",
+  },
+  protocol: {
+    id: "protocol",
+    label: "Deep Sea",
+    primary: "#2dd4bf",
+    secondary: "#0ea5e9",
+    accent: "#4f46e5",
+    fog: "#020709",
+    skyTop: "#010406",
+    skyBottom: "#06151a",
+    coreInner: "#02090b",
+    rim: "#5eead4",
+    metal: "#162a2e",
+  },
+};

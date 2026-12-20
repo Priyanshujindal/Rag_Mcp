@@ -3,6 +3,11 @@ import { useEffect } from "react";
 const SITE_ORIGIN = "https://rag-mcp-seven.vercel.app";
 
 export const ROUTE_SEO = {
+  "/": {
+    title: "Rag_Mcp | Your Knowledge. Connected to Intelligence.",
+    description: "Turn your documents, data and tools into an intelligent ecosystem powered by RAG, hybrid vector retrieval, and Model Context Protocol (MCP).",
+    robots: "index, follow",
+  },
   "/login": {
     title: "Sign In | Rag_Mcp AI Chatbot Studio",
     description: "Sign in to your Rag_Mcp workspace to manage RAG chatbots, Knowledge Bases, and MCP tools.",

@@ -2,6 +2,8 @@ import React, { Suspense } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RouteSeo } from "@/components/seo/RouteSeo";
+import { AppShell } from "@/components/layout/app-shell";
+import { useAuth } from "@/lib/auth";
 import DashboardLayout from "@/layouts/DashboardLayout";
 import AuthLayout from "@/layouts/AuthLayout";
 import NotFoundPage from "@/pages/not-found";
@@ -22,6 +24,7 @@ const UsagePage          = React.lazy(() => import("@/pages/dashboard/usage"));
 const EvalsPage          = React.lazy(() => import("@/pages/dashboard/evals"));
 const TeamPage           = React.lazy(() => import("@/pages/dashboard/team"));
 const PublicBotPage      = React.lazy(() => import("@/pages/public/bot"));
+const LandingPage        = React.lazy(() => import("@/pages/public/landing"));
 const PrivacyPage        = React.lazy(() => import("@/pages/public/privacy"));
 const TermsPage          = React.lazy(() => import("@/pages/public/terms"));
 const LoginPage          = React.lazy(() => import("@/pages/auth/login"));
@@ -51,10 +54,43 @@ function lazy(Component, seoPath = "default") {
   );
 }
 
+/** Renders the immersive 3D landing page for visitors and the ChatCanvas workspace for signed-in users. */
+function RootRoute() {
+  const { isAuthenticated } = useAuth();
+
+  if (isAuthenticated) {
+    return (
+      <AppShell fullBleed>
+        {lazy(ChatCanvas)}
+      </AppShell>
+    );
+  }
+
+  return lazy(LandingPage, "/");
+}
+
 // ---------------------------------------------------------------------------
 // Router definition
 // ---------------------------------------------------------------------------
 export const router = createBrowserRouter([
+  // Root route: 3D Landing Page when signed out, full-bleed ChatCanvas when signed in
+  {
+    path: "/",
+    element: <RootRoute />,
+    errorElement: <RouteError />,
+  },
+  // Explicit public landing routes (accessible whether signed in or signed out)
+  {
+    path: "/landing",
+    element: lazy(LandingPage, "/"),
+    errorElement: <RouteError />,
+  },
+  {
+    path: "/home",
+    element: lazy(LandingPage, "/"),
+    errorElement: <RouteError />,
+  },
+
   // Public Shareable Chatbot & Legal Routes (no auth required)
   {
     path: "/bot/:publicId",
@@ -88,7 +124,6 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     children: [
       // Full-bleed chat canvas (no padding/inner-scroll wrapper)
-      { path: "/",          element: lazy(ChatCanvas), handle: { fullBleed: true } },
       { path: "/chat",      element: lazy(ChatCanvas), handle: { fullBleed: true } },
       { path: "/assistant", element: lazy(ChatCanvas), handle: { fullBleed: true } },
 
