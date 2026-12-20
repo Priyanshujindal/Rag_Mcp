@@ -59,16 +59,16 @@ const CHAPTER_LABELS = [
 ];
 
 const INTEGRATIONS = [
-  { name: "Gmail", category: "Email", icon: Mail },
-  { name: "Google Drive", category: "Storage & Docs", icon: HardDrive },
-  { name: "Google Calendar", category: "Calendar", icon: Calendar },
-  { name: "Notion", category: "Knowledge & Docs", icon: FileText },
-  { name: "GitHub", category: "Development", icon: Github },
-  { name: "Slack", category: "Communication", icon: MessageSquare },
-  { name: "Linear", category: "Project Management", icon: CheckSquare },
-  { name: "Microsoft Outlook", category: "Email", icon: Mail },
-  { name: "Microsoft OneDrive", category: "Storage & Docs", icon: Cloud },
-  { name: "Jira & Confluence", category: "Project Management", icon: Layers },
+  { id: "gmail", name: "Gmail", category: "Email", color: "#38bdf8", detail: "Read, search, draft & send emails with approval policies", icon: Mail },
+  { id: "google_drive", name: "Google Drive", category: "Storage & Docs", color: "#2dd4bf", detail: "Search, inspect & manage Google Drive documents", icon: HardDrive },
+  { id: "google_calendar", name: "Google Calendar", category: "Calendar", color: "#60a5fa", detail: "List availability & schedule workspace events", icon: Calendar },
+  { id: "notion", name: "Notion", category: "Knowledge & Docs", color: "#a78bfa", detail: "Query pages, databases & append structured notes", icon: FileText },
+  { id: "github", name: "GitHub", category: "Development", color: "#818cf8", detail: "Inspect repos, issues, pull requests & code diffs", icon: Github },
+  { id: "slack", name: "Slack", category: "Communication", color: "#38bdf8", detail: "Search threads & post approved channel updates", icon: MessageSquare },
+  { id: "linear", name: "Linear", category: "Project Management", color: "#94a3b8", detail: "Triage tickets, sprints & update engineering status", icon: CheckSquare },
+  { id: "outlook", name: "Microsoft Outlook", category: "Email", color: "#3b82f6", detail: "Microsoft Graph inbox search & drafted replies", icon: Mail },
+  { id: "onedrive", name: "Microsoft OneDrive", category: "Storage & Docs", color: "#2dd4bf", detail: "Browse & ingest Microsoft OneDrive files", icon: Cloud },
+  { id: "jira", name: "Jira & Confluence", category: "Project Management", color: "#6366f1", detail: "Query Jira issues, Confluence specs & track tasks", icon: Layers },
 ];
 
 const MODEL_PROVIDERS = [
@@ -174,11 +174,15 @@ export default function LandingPage() {
   const progressBarRef = useRef(null);
   const cursorRingRef = useRef(null);
   const cursorDotRef = useRef(null);
+  const coordsRef = useRef(null);
   const progressRef = useRef({
     scroll: 0,
+    smoothScroll: 0,
     scrollVelocity: 0,
     mouseX: 0,
     mouseY: 0,
+    worldX: 0,
+    worldZ: 0,
     dragYaw: 0,
     dragPitch: 0,
     isDragging: false,
@@ -293,6 +297,13 @@ export default function LandingPage() {
       }
       if (cursorDotRef.current) {
         cursorDotRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%)`;
+      }
+      if (coordsRef.current) {
+        const wx = progressRef.current.worldX || 0;
+        const wz = progressRef.current.worldZ || 0;
+        const sx = (wx >= 0 ? "+" : "") + wx.toFixed(1);
+        const sz = (wz >= 0 ? "+" : "") + wz.toFixed(1);
+        coordsRef.current.textContent = `X:${sx} Z:${sz}`;
       }
       rafId = window.requestAnimationFrame(tickCursor);
     };
@@ -467,12 +478,52 @@ export default function LandingPage() {
         ))}
       </nav>
 
+      {/* Minimalist Spatial Viewfinder Corner Brackets */}
+      <div className="landing-corner-brackets" aria-hidden="true">
+        <span className="lc-tl" />
+        <span className="lc-tr" />
+        <span className="lc-bl" />
+        <span className="lc-br" />
+      </div>
+
       {/* Bottom Telemetry & Interactive Scene Controls HUD */}
       <div className="landing-hud-left" aria-hidden="true">
         <span className="landing-hud-dot" />
         <span className="landing-hud-code">{activeChapter.code}</span>
         <span className="landing-hud-sep">{"//"}</span>
         <span className="landing-hud-label">{activeChapter.label}</span>
+        <span className="landing-hud-sep landing-hud-hide-sm">·</span>
+        <span ref={coordsRef} className="landing-hud-coords landing-hud-hide-sm">
+          X:+0.0 Z:+0.0
+        </span>
+      </div>
+
+      {/* Persistent Bottom Floating Inspector when any 3D Node / MCP Pylon is selected */}
+      <div className="landing-node-dock-shell">
+        <AnimatePresence>
+          {activeNode && (
+            <motion.div
+              key={activeNode.id}
+              className="landing-node-dock"
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8 }}
+            >
+              <span className="lp-node-swatch" style={{ background: activeNode.color }} />
+              <span className="lp-node-cat">{activeNode.category}</span>
+              <strong>{activeNode.label}</strong>
+              <span className="lp-node-detail">{activeNode.detail}</span>
+              <button
+                type="button"
+                className="lp-node-close"
+                aria-label="Clear node selection"
+                onClick={() => setActiveNode(null)}
+              >
+                ×
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <div className="landing-hud-right">
@@ -597,39 +648,11 @@ export default function LandingPage() {
                 <ArrowRight size={16} />
               </Link>
             </motion.div>
-
-            <AnimatePresence>
-              {activeNode && (
-                <motion.div
-                  key={activeNode.id}
-                  className="lp-node-readout"
-                  initial={{ opacity: 0, y: 10, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6 }}
-                >
-                  <span
-                    className="lp-node-swatch"
-                    style={{ background: activeNode.color }}
-                  />
-                  <span className="lp-node-cat">{activeNode.category}</span>
-                  <strong>{activeNode.label}</strong>
-                  <span className="lp-node-detail">{activeNode.detail}</span>
-                  <button
-                    type="button"
-                    className="lp-node-close"
-                    aria-label="Clear node selection"
-                    onClick={() => setActiveNode(null)}
-                  >
-                    ×
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
 
           <div className="lp-hero-hint" aria-hidden="true">
             <Compass size={13} />
-            <span>Drag to orbit · Click core or press Space to pulse · Scroll to dive in</span>
+            <span>Ripple the ice basin · Drag to orbit · Click crystal or Space to resonate</span>
           </div>
         </section>
 
@@ -757,27 +780,47 @@ export default function LandingPage() {
               External tools, APIs and AI models wired directly into chat.
             </h2>
             <p className="lp-section-copy">
-              Built on the open Model Context Protocol specification. Connect built-in workspace apps or custom MCP servers over HTTP, SSE, or STDIO — click any satellite node in the 3D ring above to inspect its capabilities.
+              Built on the open Model Context Protocol specification. Connect built-in workspace apps or custom MCP servers over HTTP, SSE, or STDIO — click or hover any integration below to illuminate its 3D sanctuary pylon.
             </p>
           </motion.div>
 
           <div className="lp-integrations-grid">
             {INTEGRATIONS.map((app) => {
               const Icon = app.icon;
+              const isLinked = activeNode?.id === app.id;
               return (
-                <div
+                <button
                   key={app.name}
-                  className="lp-integration-tile lp-spotlight"
+                  type="button"
+                  className={`lp-integration-tile lp-spotlight ${isLinked ? "is-linked" : ""}`}
                   onPointerMove={handleCardSpotlight}
+                  onMouseEnter={() =>
+                    setActiveNode({
+                      id: app.id,
+                      label: app.name,
+                      category: app.category.toUpperCase(),
+                      detail: app.detail,
+                      color: app.color,
+                    })
+                  }
+                  onClick={() =>
+                    handleSelectNode({
+                      id: app.id,
+                      label: app.name,
+                      category: app.category.toUpperCase(),
+                      detail: app.detail,
+                      color: app.color,
+                    })
+                  }
                 >
                   <div className="lp-integration-icon">
                     <Icon size={18} />
                   </div>
-                  <div>
+                  <div className="lp-integration-meta">
                     <div className="lp-integration-name">{app.name}</div>
                     <div className="lp-integration-cat">{app.category}</div>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>

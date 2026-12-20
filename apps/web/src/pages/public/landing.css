@@ -459,6 +459,64 @@
   background: rgba(15, 23, 42, 0.85);
 }
 
+/* ── Minimalist Architectural Corner Brackets ── */
+.landing-corner-brackets {
+  position: fixed;
+  inset: 14px;
+  pointer-events: none;
+  z-index: 35;
+}
+
+.landing-corner-brackets span {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-color: rgba(148, 163, 184, 0.24);
+  border-style: solid;
+}
+
+.lc-tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
+.lc-tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
+.lc-bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
+.lc-br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
+
+.landing-hud-coords {
+  font-size: 10px;
+  color: var(--lp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Persistent Floating 3D Inspector Dock ── */
+.landing-node-dock-shell {
+  position: fixed;
+  bottom: 66px;
+  left: 0;
+  right: 0;
+  z-index: 44;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.landing-node-dock {
+  pointer-events: auto;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(3, 6, 14, 0.88);
+  backdrop-filter: blur(14px);
+  font-size: 12px;
+  color: var(--lp-ink);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
 /* ── Ambient HUD Telemetry ── */
 .landing-hud-left,
 .landing-hud-right {
@@ -1096,16 +1154,23 @@
   align-items: center;
   gap: 12px;
   padding: 16px;
+  text-align: left;
   border-radius: 14px;
   border: 1px solid var(--lp-border);
   background: var(--lp-surface);
   backdrop-filter: blur(10px);
-  transition: border-color 180ms ease, transform 180ms ease;
+  transition: border-color 180ms ease, transform 180ms ease, background 180ms ease;
 }
 
-.lp-integration-tile:hover {
-  border-color: rgba(34, 211, 238, 0.42);
+.lp-integration-tile:hover,
+.lp-integration-tile.is-linked {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(10, 16, 30, 0.85);
   transform: translateY(-2px);
+}
+
+.lp-integration-meta {
+  min-width: 0;
 }
 
 .lp-integration-icon {
@@ -1961,5 +2026,14 @@
   }
   .landing-hud-hide-sm {
     display: none;
+  }
+  .landing-corner-brackets {
+    display: none;
+  }
+  .landing-node-dock-shell {
+    bottom: 58px;
+  }
+  .landing-node-dock {
+    border-radius: 14px;
   }
 }

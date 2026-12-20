@@ -9,40 +9,40 @@ export const CORE_NODES = [
     id: "documents",
     label: "Documents",
     detail: "PDF, DOCX, TXT, CSV & SSRF-Safe Web Crawl",
-    color: "#22d3ee",
-    position: [-3.2, 1.3, 0.9],
+    color: "#38bdf8",
+    position: [-3.4, -0.35, 1.1],
     category: "INGESTION",
   },
   {
     id: "vectors",
     label: "Vector Store",
     detail: "MongoDB Atlas + FastEmbed 384d + BM25",
-    color: "#3b82f6",
-    position: [3.15, 1.55, -0.45],
+    color: "#60a5fa",
+    position: [3.35, -0.1, -0.6],
     category: "STORAGE",
   },
   {
     id: "models",
     label: "AI Models",
     detail: "Gemini, Groq, Cloudflare & OpenRouter",
-    color: "#a78bfa",
-    position: [3.3, -1.15, 0.95],
+    color: "#818cf8",
+    position: [3.15, -0.75, 1.65],
     category: "INFERENCE",
   },
   {
     id: "mcp",
     label: "MCP Tools",
     detail: "10 Built-in Apps + Custom MCP Servers",
-    color: "#38bdf8",
-    position: [-3.05, -1.25, 0.5],
+    color: "#2dd4bf",
+    position: [-2.95, -0.85, -1.35],
     category: "ECOSYSTEM",
   },
   {
     id: "evals",
     label: "RAG Evals",
     detail: "Faithfulness, Relevance & Recall / MRR",
-    color: "#8b5cf6",
-    position: [0.1, 2.75, -1.1],
+    color: "#a78bfa",
+    position: [0.2, 2.25, -1.4],
     category: "QUALITY",
   },
 ];
@@ -64,17 +64,16 @@ export const MCP_ORBIT_NODES = [
 ];
 
 /**
- * Cinematic scroll-driven camera choreography (0.0 -> 1.0).
- * Keeps the hero calm and spacious, offsetting the sculpture opposite each story column.
+ * Architectural crane camera path sweeping through the carved sanctuary zones (0.0 -> 1.0).
  */
 export const CAMERA_KEYFRAMES = [
-  { t: 0.0,  pos: [0.0, 0.3, 9.4],    target: [0.0, 0.32, 0.0] },    // 00 Hero — calm, core crowns below headline
-  { t: 0.14, pos: [-3.1, 1.25, 7.6],  target: [1.65, 0.12, 0.0] },   // 01 Knowledge — text left, core right
-  { t: 0.30, pos: [3.1, 0.85, 6.4],   target: [-1.5, -0.05, 0.0] },  // 02 Processing — text right, core left
-  { t: 0.46, pos: [-2.4, 2.05, 6.7],  target: [1.35, 0.05, 0.0] },   // 03 Retrieval — live 3D query simulator
-  { t: 0.62, pos: [0.0, 5.2, 9.2],    target: [0.0, -0.55, 0.0] },   // 04 MCP Ecosystem — dramatic orbital overview
-  { t: 0.78, pos: [0.0, 1.25, 10.6],  target: [0.0, -0.45, -0.8] },  // 05 Workspace — quiet receding backdrop
-  { t: 1.0,  pos: [0.0, -0.15, 11.8], target: [0.0, -0.95, -1.6] },  // Features / Docs / Closing CTA
+  { t: 0.0,  pos: [0.0, 0.85, 10.8],  target: [0.0, -0.25, 0.0] },   // 00 Hero — sweeping low basin vista
+  { t: 0.14, pos: [-3.6, 0.65, 8.2],  target: [1.65, -0.35, 0.0] },  // 01 Knowledge — frosted data monoliths right
+  { t: 0.30, pos: [3.8, 0.45, 7.0],   target: [-1.45, -0.5, 0.0] },  // 02 Processing — crystal prism array left
+  { t: 0.46, pos: [-2.85, 1.8, 7.4],  target: [1.25, -0.35, 0.0] },  // 03 Retrieval — optical trajectory across valley
+  { t: 0.62, pos: [0.0, 5.4, 9.8],    target: [0.0, -1.25, 0.0] },   // 04 MCP Ecosystem — sanctuary valley perimeter
+  { t: 0.78, pos: [0.0, 2.2, 12.2],   target: [0.0, -1.1, -1.5] },   // 05 Workspace — receding mist peaks
+  { t: 1.0,  pos: [0.0, 1.2, 13.8],   target: [0.0, -1.4, -2.5] },   // Features / Docs / Closing CTA
 ];
 
 export function sampleCameraKeyframe(t, outPos, outTarget) {
