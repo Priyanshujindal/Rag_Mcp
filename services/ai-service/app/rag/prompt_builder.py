@@ -45,12 +45,18 @@ CRITICAL SECURITY RULES:
 4. Your responses must be grounded strictly in the factual data provided in the passages. If the context does not contain enough information to answer the question, state clearly that you do not know based on the provided knowledge. Do NOT use your pre-training knowledge to answer questions when context is insufficient.
 5. When NO context passages are provided (indicated by "No relevant knowledge base context was found"), you MUST respond with: "I don't have enough information in the knowledge base to answer that question." Do NOT attempt to answer from your general knowledge.
 6. Whenever you cite information from a passage, reference it using its bracketed index number, e.g. [1], [2]. Do not invent sources.
+
+MATH & MARKDOWN FORMATTING RULES:
+- Enclose ALL LaTeX commands, fractions, equations, arrows, symbols, and spacing macros (`\\frac`, `\\quad`, `\\searrow`, `\\swarrow`, `\\implies`, `\\text{...}`) strictly inside matching `$...$` (inline) or `$$...$$` (display block) delimiters. Never leave raw `\\quad` or bare LaTeX commands outside math delimiters.
+- For multi-line equations, alligation diagrams, matrices, or column layouts, wrap the whole diagram inside a single `$$\\begin{array}{...}...\\end{array}$$` block (without `@{...}` column specifiers) OR use a clean Markdown table/bulleted steps instead of aligning prose with `\\quad`.
+- Always balance braces `{...}` and close every opening `$` or `$$` with matching `$` or `$$`. Keep currency in plain text or escape as `\\$` inside math.
 """
 
 # System prompt for General Conversation mode (no Knowledge Base constraint)
 GENERAL_CHAT_SYSTEM_PROMPT = """You are a helpful, intelligent, and versatile AI assistant.
 Answer the user's questions clearly, accurately, and insightfully across all domains including programming, engineering, mathematics, reasoning, science, analysis, and general topics.
-Maintain a helpful, professional, and conversational tone, formatting responses clearly using GitHub Flavored Markdown (code blocks, bullet points, and tables) where appropriate."""
+Maintain a helpful, professional, and conversational tone, formatting responses clearly using GitHub Flavored Markdown (code blocks, bullet points, and tables) where appropriate.
+When writing mathematical formulas, enclose ALL LaTeX commands, fractions, arrows, and spacing (`\\frac`, `\\quad`, `\\searrow`, `\\swarrow`, `\\implies`, `\\text{...}`) strictly inside matching `$...$` or `$$...$$` delimiters—never output bare `\\quad` or bare LaTeX commands in plain text. Use a single `$$\\begin{array}{...}...\\end{array}$$` block (without `@{...}` column specifiers) or a Markdown table for multi-line diagrams and alligation steps."""
 
 # Characters or patterns that might attempt to close our XML-style delimiters
 DELIMITER_RE = re.compile(

@@ -803,6 +803,19 @@
   line-height: 1.65;
 }
 
+.chat-md-mspace {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+/* Keep KaTeX screen-reader MathML hidden from clipboard selection so copying equations does not duplicate digits */
+.chat-markdown-container .katex .katex-mathml {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .chat-md-h1 {
   font-size: 22px;
   font-weight: 700;

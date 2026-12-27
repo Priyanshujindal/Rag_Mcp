@@ -10,7 +10,8 @@ from app.ingestion.extractors.base import ExtractedDocument, ExtractedSection
 _VISION_PROMPT = (
     "Analyze this image thoroughly. "
     "1) Transcribe all visible text, code, error messages, UI labels, numbers, and tables verbatim. "
-    "2) Describe the visual layout, diagrams, charts, or key elements shown so an AI assistant can answer any question about it."
+    "2) Describe the visual layout, diagrams, charts, or key elements shown so an AI assistant can answer any question about it. "
+    "3) For any math formulas or diagrams, enclose all LaTeX expressions cleanly inside matching $...$ or $$...$$ delimiters (never leave bare \\quad or unmatched delimiters outside math mode)."
 )
 
 

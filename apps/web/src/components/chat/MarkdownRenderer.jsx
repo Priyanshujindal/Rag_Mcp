@@ -3,229 +3,201 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { CodeBlock } from "./CodeBlock";
 import { parseMarkdownTable } from "../../lib/utils/markdown-table.js";
+import {
+  normalizeBulletOrItalicLine,
+  prepareKatexInput,
+  splitContentBlocks,
+  stripIncompleteTrailingMacro,
+  tokenizeInline,
+} from "../../lib/utils/math-markdown.js";
 
 function renderKatexHtml(tex, displayMode = false) {
+  const prepared = prepareKatexInput(tex);
+  if (!prepared) return "";
+
   try {
-    // Strip unsupported @{...} column specifiers in \begin{array}{...} for KaTeX compatibility
-    const normalized = String(tex || "")
-      .trim()
-      .replace(/(\\begin\{array\}\{[^}]*?)@\{[^}]*\}/g, "$1");
-    return katex.renderToString(normalized, {
+    return katex.renderToString(prepared, {
       displayMode,
-      throwOnError: false,
+      throwOnError: true,
       strict: false,
     });
   } catch {
-    return null;
+    const cleaned = stripIncompleteTrailingMacro(prepared);
+    if (!cleaned) return "";
+    try {
+      return katex.renderToString(cleaned, {
+        displayMode,
+        throwOnError: true,
+        strict: false,
+      });
+    } catch {
+      try {
+        return katex.renderToString(cleaned, {
+          displayMode,
+          throwOnError: false,
+          strict: false,
+          errorColor: "inherit",
+        });
+      } catch {
+        return null;
+      }
+    }
   }
 }
 
-/**
- * Parses inline Markdown: bold (**text**), italic (*text*), inline code (`code`), 
- * links ([text](url)), citation tags ([1], [2]), line breaks (<br>), and HTML entities.
- */
-function parseInline(text, citationCtx = {}) {
-  if (!text) return text;
+function renderTokens(tokens, citationCtx = {}, keyPrefix = "t") {
+  if (!tokens || tokens.length === 0) return null;
 
-  // Pattern matches:
-  // 1. Line breaks: <br> or <br/>
-  // 2. Inline code: `code` (matched before math so `$` inside code isn't treated as LaTeX)
-  // 3. Display math on a single line: $$...$$ or \[...\]
-  // 4. Inline math: $...$ or \(...\)
-  // 5. Links: [text](url)
-  // 6. Bold: **text**
-  // 7. Citation brackets: [1], [2], etc.
-  // 8. Italic: *text* (when not bold)
-  const regex =
-    /(<br\s*\/?>|`([^`]+)`|\$\$([^$\n]+?)\$\$|\\\[([^\n]+?)\\\]|\$\$([^$\n]+?)\$|\\\(([^\n]+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$|\[(.*?)\]\((.*?)\)|\*\*(.*?)\*\*|\[(\d+)\]|\*([^*]+)\*)/gi;
+  return tokens.map((tok, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    switch (tok.type) {
+      case "text":
+        return tok.value;
 
-  const parts = [];
-  let lastIdx = 0;
-  let match;
+      case "br":
+        return <br key={key} />;
 
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIdx) {
-      parts.push(text.slice(lastIdx, match.index));
-    }
+      case "code":
+        return (
+          <code key={key} className="chat-inline-code">
+            {tok.value}
+          </code>
+        );
 
-    if (match[1].toLowerCase().startsWith("<br")) {
-      parts.push(<br key={`br-${match.index}`} />);
-    } else if (match[2] !== undefined) {
-      // Inline code `code`
-      parts.push(
-        <code key={match.index} className="chat-inline-code">
-          {match[2]}
-        </code>
-      );
-    } else if (match[3] !== undefined || match[4] !== undefined || match[5] !== undefined) {
-      // Display math $$...$$, \[...\], or mismatched $$...$
-      const tex = match[3] ?? match[4] ?? match[5];
-      const html = renderKatexHtml(tex, true);
-      if (html) {
-        parts.push(
+      case "mspace":
+        return (
           <span
-            key={match.index}
+            key={key}
+            className="chat-md-mspace"
+            style={{ width: tok.width || "1em" }}
+          >
+            {"\u00A0"}
+          </span>
+        );
+
+      case "mathBlock": {
+        const html = renderKatexHtml(tok.tex, true);
+        if (html === "") return null;
+        return html ? (
+          <span
+            key={key}
             className="chat-md-math-block"
             style={{ display: "block", overflowX: "auto", padding: "6px 0", textAlign: "center" }}
             dangerouslySetInnerHTML={{ __html: html }}
           />
+        ) : (
+          tok.tex
         );
-      } else {
-        parts.push(match[1]);
       }
-    } else if (match[6] !== undefined || match[7] !== undefined) {
-      // Inline math \(...\) or $...$
-      const tex = match[6] ?? match[7];
-      const html = renderKatexHtml(tex, false);
-      if (html) {
-        parts.push(
+
+      case "mathInline": {
+        const html = renderKatexHtml(tok.tex, false);
+        if (html === "") return null;
+        return html ? (
           <span
-            key={match.index}
+            key={key}
             className="chat-md-math-inline"
             dangerouslySetInnerHTML={{ __html: html }}
           />
+        ) : (
+          tok.tex
         );
-      } else {
-        parts.push(match[1]);
       }
-    } else if (match[1].startsWith("[") && match[9] !== undefined) {
-      // Link [text](url)
-      parts.push(
-        <a
-          key={match.index}
-          href={match[9]}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="chat-md-link"
-        >
-          {match[8]}
-        </a>
-      );
-    } else if (match[10] !== undefined) {
-      // Bold **text**
-      parts.push(
-        <strong key={match.index} className="chat-md-strong">
-          {parseInline(match[10], citationCtx)}
-        </strong>
-      );
-    } else if (match[11] !== undefined) {
-      // Citation marker [1] -> open URL in new tab or inspect source excerpt
-      const num = parseInt(match[11], 10);
-      const sources = citationCtx?.sources;
-      const source = Array.isArray(sources) && num >= 1 ? sources[num - 1] : null;
-      const hasUrl = source?.url && /^https?:\/\//i.test(source.url);
 
-      if (hasUrl) {
-        parts.push(
+      case "link":
+        return (
           <a
-            key={match.index}
-            href={source.url}
+            key={key}
+            href={tok.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="chat-inline-citation"
-            title={source.title || source.url}
-            style={{ textDecoration: "none", cursor: "pointer" }}
+            className="chat-md-link"
           >
-            [{match[11]}]
+            {tok.label}
           </a>
         );
-      } else if (source && citationCtx?.onInspectSource) {
-        parts.push(
-          <button
-            key={match.index}
-            type="button"
-            onClick={() => citationCtx.onInspectSource(source)}
-            className="chat-inline-citation"
-            title={`Inspect ${source.title || `Source ${num}`}`}
-            style={{ border: "none", cursor: "pointer" }}
-          >
-            [{match[11]}]
-          </button>
+
+      case "bold":
+        return (
+          <strong key={key} className="chat-md-strong">
+            {renderTokens(tok.children, citationCtx, `${key}-b`)}
+          </strong>
         );
-      } else {
-        parts.push(
-          <span key={match.index} className="chat-inline-citation">
-            [{match[11]}]
+
+      case "italic":
+        return (
+          <em key={key} className="chat-md-em">
+            {renderTokens(tok.children, citationCtx, `${key}-i`)}
+          </em>
+        );
+
+      case "citation": {
+        const num = parseInt(tok.num, 10);
+        const sources = citationCtx?.sources;
+        const source = Array.isArray(sources) && num >= 1 ? sources[num - 1] : null;
+        const hasUrl = source?.url && /^https?:\/\//i.test(source.url);
+
+        if (hasUrl) {
+          return (
+            <a
+              key={key}
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="chat-inline-citation"
+              title={source.title || source.url}
+              style={{ textDecoration: "none", cursor: "pointer" }}
+            >
+              [{tok.num}]
+            </a>
+          );
+        }
+        if (source && citationCtx?.onInspectSource) {
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => citationCtx.onInspectSource(source)}
+              className="chat-inline-citation"
+              title={`Inspect ${source.title || `Source ${num}`}`}
+              style={{ border: "none", cursor: "pointer" }}
+            >
+              [{tok.num}]
+            </button>
+          );
+        }
+        return (
+          <span key={key} className="chat-inline-citation">
+            [{tok.num}]
           </span>
         );
       }
-    } else if (match[12] !== undefined) {
-      // Italic *text*
-      parts.push(
-        <em key={match.index} className="chat-md-em">
-          {parseInline(match[12], citationCtx)}
-        </em>
-      );
+
+      default:
+        return null;
     }
-
-    lastIdx = regex.lastIndex;
-  }
-
-  if (lastIdx < text.length) {
-    parts.push(text.slice(lastIdx));
-  }
-
-  return parts.length === 1 && typeof parts[0] === "string" ? parts[0] : parts;
+  });
 }
 
 /**
- * Splits raw content into block elements (Code blocks, Headers, Lists, Paragraphs, HRs, Tables).
+ * Parses inline Markdown, KaTeX math, bare LaTeX spacing/symbols, links, citations, and formatting.
+ */
+function parseInline(text, citationCtx = {}) {
+  if (!text) return text;
+  const tokens = tokenizeInline(text);
+  if (tokens.length === 1 && tokens[0].type === "text") {
+    return tokens[0].value;
+  }
+  return renderTokens(tokens, citationCtx, "in");
+}
+
+/**
+ * Splits raw content into block elements (Code blocks, Display Math, Headers, Lists, Paragraphs, HRs, Tables).
  */
 export function MarkdownRenderer({ content, sources, onInspectSource }) {
   if (!content) return null;
   const renderInline = (t) => parseInline(t, { sources, onInspectSource });
-
-  // 1. Separate code fences ```lang\ncode\n```
-  const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
-  const blocks = [];
-  let lastIndex = 0;
-  let match;
-
-  while ((match = codeBlockRegex.exec(content)) !== null) {
-    if (match.index > lastIndex) {
-      blocks.push({
-        type: "text",
-        value: content.slice(lastIndex, match.index),
-      });
-    }
-    blocks.push({
-      type: "code",
-      language: match[1] || "plaintext",
-      code: match[2].trim(),
-    });
-    lastIndex = codeBlockRegex.lastIndex;
-  }
-
-  if (lastIndex < content.length) {
-    blocks.push({
-      type: "text",
-      value: content.slice(lastIndex),
-    });
-  }
-
-  // 1b. Split display math blocks ($$...$$, \[...\], or bare \begin{...}...\end{...}) out of text blocks
-  const expandedBlocks = [];
-  const displayMathRegex =
-    /(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|(\\begin\{(array|aligned|align\*?|gather\*?|cases|matrix|pmatrix|bmatrix|vmatrix|Vmatrix|equation\*?)\}[\s\S]+?\\end\{\4\}))/g;
-  for (const blk of blocks) {
-    if (blk.type !== "text") {
-      expandedBlocks.push(blk);
-      continue;
-    }
-    let mLast = 0;
-    let mMatch;
-    displayMathRegex.lastIndex = 0;
-    while ((mMatch = displayMathRegex.exec(blk.value)) !== null) {
-      if (mMatch.index > mLast) {
-        expandedBlocks.push({ type: "text", value: blk.value.slice(mLast, mMatch.index) });
-      }
-      expandedBlocks.push({ type: "math", tex: mMatch[1] ?? mMatch[2] ?? mMatch[3] });
-      mLast = displayMathRegex.lastIndex;
-    }
-    if (mLast < blk.value.length) {
-      expandedBlocks.push({ type: "text", value: blk.value.slice(mLast) });
-    }
-  }
+  const expandedBlocks = splitContentBlocks(content);
 
   return (
     <div className="chat-markdown-container">
@@ -241,6 +213,7 @@ export function MarkdownRenderer({ content, sources, onInspectSource }) {
         }
         if (block.type === "math") {
           const html = renderKatexHtml(block.tex, true);
+          if (html === "") return null;
           return html ? (
             <div
               key={bIdx}
@@ -293,7 +266,7 @@ export function MarkdownRenderer({ content, sources, onInspectSource }) {
         };
 
         for (let i = 0; i < rawLines.length; i++) {
-          const line = rawLines[i].trim();
+          const line = normalizeBulletOrItalicLine(rawLines[i].trim());
           if (!line) {
             // Check if this is a loose list where the next non-empty line is another item
             if (currentList) {
@@ -305,12 +278,11 @@ export function MarkdownRenderer({ content, sources, onInspectSource }) {
                 }
               }
               if (nextNonEmptyIdx !== -1) {
-                const nextLine = rawLines[nextNonEmptyIdx].trim();
+                const nextLine = normalizeBulletOrItalicLine(rawLines[nextNonEmptyIdx].trim());
                 const isNextItem =
                   (currentList.type === "ol" && /^\d+\.\s+/.test(nextLine)) ||
                   (currentList.type === "ul" && /^(\*|-|•)\s+/.test(nextLine));
                 if (isNextItem) {
-                  // Keep the list active across blank lines between items
                   continue;
                 }
               }
@@ -474,4 +446,3 @@ export function MarkdownRenderer({ content, sources, onInspectSource }) {
 }
 
 export default MarkdownRenderer;
-
