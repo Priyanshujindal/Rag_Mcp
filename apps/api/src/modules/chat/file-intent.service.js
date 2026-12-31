@@ -124,6 +124,17 @@ export class FileIntentService {
       }
     }
 
+    // Detect natural-language website/site/landing-page creation requests without hijacking chatbot/sitemap questions
+    if (
+      !matchedType &&
+      !/\b(chatbot|chat bot|sitemap)\b/i.test(lower) &&
+      /\b(?:make|create|build|design|generate|code|write|develop|give me)\s+(?:me\s+)?(?:a|an|the)?\s*(?:[\w-]+\s+){0,5}?(?:website|site|webpage|web page|landing page|web ?app)\b/i.test(
+        lower
+      )
+    ) {
+      matchedType = { type: "html", ext: "html" };
+    }
+
     // If no specific extension matched but user asked for "downloadable file" or "create a file"
     if (!matchedType && (hasTriggerVerb || isConvertPrevious) && hasFileKeyword) {
       // Default to PDF for generic document/file requests
@@ -142,7 +153,7 @@ export class FileIntentService {
 
     // Extract explicit filename if provided (e.g. "named report.pdf" or "as my_notes.docx")
     let filename = null;
-    const nameMatch = raw.match(/(?:named|called|as|filename:?)\s+["']?([a-zA-Z0-9_\-\.]+?\.[a-zA-Z0-9]{2,5})["']?/i);
+    const nameMatch = raw.match(/(?:named|called|as|filename:?)\s+["']?([a-zA-Z0-9_.-]+?\.[a-zA-Z0-9]{2,5})["']?/i);
     if (nameMatch) {
       filename = nameMatch[1];
     }
@@ -168,6 +179,7 @@ export class FileIntentService {
       else if (matchedType.type === "md") title = "Markdown Document";
       else if (matchedType.type === "txt") title = "Text Document";
       else if (matchedType.type === "image") title = "Generated Artwork";
+      else if (matchedType.type === "html") title = "Generated Website";
       else title = "Generated Code";
     }
 
@@ -252,12 +264,50 @@ export class FileIntentService {
    * @returns {string}
    */
   static extractCodeSnippet(text = "", targetLang = "") {
-    const codeBlockRegex = /```(?:[a-zA-Z0-9_\-]+)?\n([\s\S]*?)```/g;
+    const codeBlockRegex = /```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)```/g;
     const matches = [...text.matchAll(codeBlockRegex)];
 
     if (matches.length > 0) {
+      if ((targetLang || "").toLowerCase() === "html") {
+        const htmlParts = [];
+        const cssParts = [];
+        const jsParts = [];
+        for (const m of matches) {
+          const lang = (m[1] || "").toLowerCase().trim();
+          const body = (m[2] || "").trim();
+          if (!body) continue;
+          if (lang === "css" || lang === "scss") cssParts.push(body);
+          else if (lang === "js" || lang === "javascript") jsParts.push(body);
+          else if (lang === "html" || lang === "htm" || !lang) htmlParts.push(body);
+        }
+        if (htmlParts.length > 0) {
+          let merged = htmlParts.join("\n\n");
+          if (cssParts.length > 0) {
+            merged = merged.replace(
+              /<link\b[^>]*rel=["']stylesheet["'][^>]*href=["'](?!https?:|\/\/|data:)[^"']+["'][^>]*\/?>/gi,
+              ""
+            );
+            const styleTag = `<style>\n${cssParts.join("\n\n")}\n</style>`;
+            merged = /<\/head>/i.test(merged)
+              ? merged.replace(/<\/head>/i, `${styleTag}\n</head>`)
+              : `${styleTag}\n${merged}`;
+          }
+          if (jsParts.length > 0) {
+            merged = merged.replace(
+              /<script\b[^>]*\bsrc=["'](?!https?:|\/\/|data:)[^"']+["'][^>]*>\s*<\/script>/gi,
+              ""
+            );
+            const scriptTag = `<script>\n${jsParts.join("\n\n")}\n</script>`;
+            merged = /<\/body>/i.test(merged)
+              ? merged.replace(/<\/body>/i, `${scriptTag}\n</body>`)
+              : `${merged}\n${scriptTag}`;
+          }
+          return merged;
+        }
+      }
+
       // If multiple code blocks, join them or pick the largest
-      return matches.map((m) => m[1].trim()).join("\n\n");
+      return matches.map((m) => m[2].trim()).join("\n\n");
     }
 
     return text.trim();

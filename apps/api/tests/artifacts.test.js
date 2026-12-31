@@ -52,6 +52,21 @@ describe("Artifacts & File Generation Engine", () => {
       expect(res.filename).toContain(".py");
     });
 
+    it("detects natural-language website/site creation intent without hijacking chatbot questions", () => {
+      const site = FileIntentService.detectFileIntent("make a site");
+      expect(site.hasIntent).toBe(true);
+      expect(site.fileType).toBe("html");
+      expect(site.filename).toBe("generated_website.html");
+
+      const siteWithTopic = FileIntentService.detectFileIntent("create a website for a coffee shop");
+      expect(siteWithTopic.hasIntent).toBe(true);
+      expect(siteWithTopic.fileType).toBe("html");
+      expect(siteWithTopic.filename).toContain(".html");
+
+      const botQuestion = FileIntentService.detectFileIntent("create a chatbot for my website");
+      expect(botQuestion.hasIntent).toBe(false);
+    });
+
     it("detects Markdown (.md) generation intent with 'md file'", () => {
       const res = FileIntentService.detectFileIntent("generate a md file about artificial intelligence");
       expect(res.hasIntent).toBe(true);
@@ -125,6 +140,25 @@ describe("Artifacts & File Generation Engine", () => {
       const response = "Here is the code:\n```python\ndef solve():\n    return 42\n```\nHope that helps!";
       const code = FileIntentService.extractCodeSnippet(response, "py");
       expect(code).toBe("def solve():\n    return 42");
+    });
+
+    it("merges companion CSS and JS blocks into single HTML document when targetLang is html", () => {
+      const response = [
+        "```html",
+        '<!DOCTYPE html><html><head><link rel="stylesheet" href="style.css"></head><body><h1>Hi</h1><script src="app.js"></script></body></html>',
+        "```",
+        "```css",
+        "h1 { color: red; }",
+        "```",
+        "```js",
+        "console.log(1);",
+        "```",
+      ].join("\n");
+      const html = FileIntentService.extractCodeSnippet(response, "html");
+      expect(html).toContain("<style>\nh1 { color: red; }\n</style>");
+      expect(html).toContain("<script>\nconsole.log(1);\n</script>");
+      expect(html).not.toContain('href="style.css"');
+      expect(html).not.toContain('src="app.js"');
     });
 
     it("parses presentation slides from markdown headings and bullet points", () => {

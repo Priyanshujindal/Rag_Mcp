@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "@/lib/auth";
 import { useChat } from "@/hooks/use-chat";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
@@ -7,7 +7,12 @@ import { MessageList } from "@/components/chat/MessageList";
 import { Composer } from "@/components/chat/Composer";
 import { ArtifactDrawer } from "@/components/chat/ArtifactDrawer";
 import { DocumentInspectorModal } from "@/components/chat/DocumentInspectorModal";
-import { extractPrimaryRunnableBlock, isCodePreviewRequest } from "@/lib/utils/code-runner";
+import {
+  extractPrimaryRunnableBlock,
+  findLatestPreviewableTarget,
+  isCodePreviewRequest,
+  isFollowUpPreviewCommand,
+} from "@/lib/utils/code-runner";
 import "./chat-canvas.css";
 
 export default function ChatCanvas() {
@@ -102,6 +107,7 @@ export default function ChatCanvas() {
 
   const {
     messages,
+    setMessages,
     input,
     setInput,
     attachedFile,
@@ -147,12 +153,14 @@ export default function ChatCanvas() {
   const { user } = useAuth();
   const [activeArtifact, setActiveArtifact] = useState(null);
   const [inspectingDoc, setInspectingDoc] = useState(null);
-  const wasTypingRef = React.useRef(false);
+  const wasTypingRef = useRef(false);
+  const livePreviewOpenRef = useRef(false);
+  livePreviewOpenRef.current = Boolean(activeArtifact?.isLiveCodePreview);
 
   // Listen for artifact preview requests from any CodeBlock or chat stream
   useEffect(() => {
     const handleOpenArtifact = (e) => {
-      if (e.detail && e.detail.code) {
+      if (e.detail && (e.detail.code || e.detail.previewData || e.detail.id || e.detail._id)) {
         setActiveArtifact(e.detail);
       }
     };
@@ -160,22 +168,69 @@ export default function ChatCanvas() {
     return () => window.removeEventListener("rag:open-artifact", handleOpenArtifact);
   }, []);
 
-  // Auto-open live runner preview when the user explicitly asked to preview/run code
+  // Intercept pure follow-up preview prompts ("preview it", "show preview", "preview the site")
+  // and immediately open the latest generated website / code / artifact in the drawer.
+  const handleSendWithPreview = useCallback(
+    async (forcedText) => {
+      const textToSend = (forcedText ?? input ?? "").trim();
+      if (!textToSend || isTyping) return;
+
+      if (isFollowUpPreviewCommand(textToSend)) {
+        const target = findLatestPreviewableTarget(messages);
+        if (target) {
+          setActiveArtifact({
+            ...target,
+            runNonce: Date.now(),
+          });
+          if (!forcedText) setInput("");
+          const now = Date.now();
+          setMessages((prev) => [
+            ...prev,
+            { id: `usr_preview_${now}`, role: "user", content: textToSend },
+            {
+              id: `asst_preview_${now + 1}`,
+              role: "assistant",
+              content: `Opened **${target.title || target.filename || "Interactive Preview"}** in the live preview panel.`,
+            },
+          ]);
+          return;
+        }
+      }
+
+      await handleSend(forcedText);
+    },
+    [input, isTyping, messages, handleSend, setInput, setMessages]
+  );
+
+  // Auto-open live preview when the user requested a preview (checking the latest response,
+  // its artifacts, or falling back to earlier turns if the AI replied without repeating code)
   useEffect(() => {
     if (wasTypingRef.current && !isTyping && Array.isArray(messages) && messages.length >= 2) {
       const lastMsg = messages[messages.length - 1];
       const prevUserMsg = [...messages].reverse().find((m) => m.role === "user");
-      if (
-        lastMsg?.role === "assistant" &&
-        prevUserMsg?.content &&
-        isCodePreviewRequest(prevUserMsg.content)
-      ) {
-        const runnable = extractPrimaryRunnableBlock(lastMsg.content || "");
-        if (runnable) {
-          setActiveArtifact({
-            ...runnable,
-            runNonce: Date.now(),
-          });
+      if (lastMsg?.role === "assistant") {
+        const askedForPreview = Boolean(
+          prevUserMsg?.content && isCodePreviewRequest(prevUserMsg.content)
+        );
+        const latestTarget = findLatestPreviewableTarget([lastMsg]);
+
+        if (askedForPreview) {
+          const fallbackTarget = latestTarget || findLatestPreviewableTarget(messages);
+          if (fallbackTarget) {
+            setActiveArtifact({
+              ...fallbackTarget,
+              runNonce: Date.now(),
+            });
+          }
+        } else if (livePreviewOpenRef.current) {
+          // If live code/website preview is already open and the new turn updated the code, refresh it
+          const updatedCode = extractPrimaryRunnableBlock(lastMsg.content || "");
+          if (updatedCode) {
+            setActiveArtifact({
+              ...updatedCode,
+              runNonce: Date.now(),
+            });
+          }
         }
       }
     }
@@ -233,7 +288,7 @@ export default function ChatCanvas() {
             messagesEndRef={messagesEndRef}
             input={input}
             setInput={setInput}
-            onSend={handleSend}
+            onSend={handleSendWithPreview}
             onEditMessage={handleEditMessage}
             onRegenerate={handleRegenerate}
             isThinking={isThinking}
@@ -268,7 +323,7 @@ export default function ChatCanvas() {
             <Composer
               input={input}
               setInput={setInput}
-              onSend={handleSend}
+              onSend={handleSendWithPreview}
               isThinking={isThinking}
               onToggleThinking={() => setIsThinking((v) => !v)}
               isWebSearch={isWebSearch}

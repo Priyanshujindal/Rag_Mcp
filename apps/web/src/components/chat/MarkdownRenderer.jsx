@@ -3,6 +3,7 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { CodeBlock } from "./CodeBlock";
 import { parseMarkdownTable } from "../../lib/utils/markdown-table.js";
+import { bundleWebCodeBlocks } from "../../lib/utils/code-runner.js";
 import {
   normalizeBulletOrItalicLine,
   prepareKatexInput,
@@ -198,16 +199,25 @@ export function MarkdownRenderer({ content, sources, onInspectSource }) {
   if (!content) return null;
   const renderInline = (t) => parseInline(t, { sources, onInspectSource });
   const expandedBlocks = splitContentBlocks(content);
+  const codeBlocks = expandedBlocks.filter((b) => b.type === "code");
+  const htmlBlockCount = codeBlocks.filter((b) => {
+    const lang = (b.language || "").toLowerCase().trim();
+    return lang === "html" || lang === "htm";
+  }).length;
+  const bundledHtml = htmlBlockCount === 1 ? bundleWebCodeBlocks(codeBlocks) : "";
 
   return (
     <div className="chat-markdown-container">
       {expandedBlocks.map((block, bIdx) => {
         if (block.type === "code") {
+          const lang = (block.language || "").toLowerCase().trim();
+          const useBundled = Boolean(bundledHtml && (lang === "html" || lang === "htm"));
           return (
             <CodeBlock
               key={bIdx}
               code={block.code}
               language={block.language}
+              previewCode={useBundled ? bundledHtml : null}
             />
           );
         }

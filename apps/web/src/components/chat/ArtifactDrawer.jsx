@@ -11,14 +11,11 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
-  FileText,
-  Table as TableIcon,
-  Presentation,
   Loader2,
   RotateCw,
 } from "lucide-react";
 import { getAccessToken, getActiveWorkspaceId } from "@/lib/api/client";
-import { buildCodePreviewSrcDoc } from "@/lib/utils/code-runner";
+import { buildCodePreviewSrcDoc, getRunnableKind } from "@/lib/utils/code-runner";
 import "./artifact-card.css";
 
 export function ArtifactDrawer({ artifact, onClose }) {
@@ -31,12 +28,13 @@ export function ArtifactDrawer({ artifact, onClose }) {
   const [runCount, setRunCount] = useState(0);
 
   const fileType = (artifact?.fileType || artifact?.language || "").toLowerCase();
-  const previewData = artifact?.previewData || {};
+  const previewData = useMemo(() => artifact?.previewData || {}, [artifact?.previewData]);
 
   useEffect(() => {
     setActiveTab("preview");
     setCurrentSlideIndex(0);
     setTableFilter("");
+    let objectUrl = null;
 
     // If PDF, fetch blob for native browser iframe preview
     if (fileType === "pdf" && (artifact?.id || artifact?._id)) {
@@ -57,19 +55,19 @@ export function ArtifactDrawer({ artifact, onClose }) {
           return res.blob();
         })
         .then((blob) => {
-          const url = URL.createObjectURL(blob);
-          setPdfBlobUrl(url);
+          objectUrl = URL.createObjectURL(blob);
+          setPdfBlobUrl(objectUrl);
         })
         .catch((err) => console.warn("PDF preview fetch error:", err))
         .finally(() => setLoadingPdf(false));
     }
 
     return () => {
-      if (pdfBlobUrl) {
-        URL.revokeObjectURL(pdfBlobUrl);
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [artifact]);
+  }, [artifact, fileType]);
 
   const rawCode = useMemo(() => {
     if (artifact?.code) return artifact.code;
@@ -77,6 +75,26 @@ export function ArtifactDrawer({ artifact, onClose }) {
     if (previewData.text) return previewData.text;
     return "";
   }, [artifact, previewData]);
+
+  const runnableCode = useMemo(() => {
+    if (artifact?.code) return artifact.code;
+    if (previewData.code) return previewData.code;
+    return "";
+  }, [artifact, previewData]);
+
+  const runnableKind = useMemo(() => {
+    if (!runnableCode) return null;
+    if (["pdf", "docx", "pptx", "xlsx", "csv", "md", "markdown", "image", "png", "webp", "jpg", "jpeg"].includes(fileType)) {
+      return null;
+    }
+    return getRunnableKind(fileType || artifact?.language || artifact?.type, runnableCode);
+  }, [fileType, artifact?.language, artifact?.type, runnableCode]);
+
+  // Render HTML / SVG / React / JS / Python live runner
+  const srcDocContent = useMemo(() => {
+    if (!runnableKind || !runnableCode) return "";
+    return buildCodePreviewSrcDoc(runnableCode, fileType || artifact?.language || artifact?.type || runnableKind);
+  }, [runnableKind, runnableCode, fileType, artifact?.language, artifact?.type]);
 
   const handleCopy = () => {
     if (!rawCode) return;
@@ -127,6 +145,12 @@ export function ArtifactDrawer({ artifact, onClose }) {
       window.open(pdfBlobUrl, "_blank");
       return;
     }
+    if (runnableKind && srcDocContent) {
+      const blob = new Blob([srcDocContent], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank");
+      return;
+    }
     if (rawCode) {
       const blob = new Blob([rawCode], { type: "text/plain" });
       const url = URL.createObjectURL(blob);
@@ -134,28 +158,22 @@ export function ArtifactDrawer({ artifact, onClose }) {
     }
   };
 
-  // Render HTML / SVG / React / JS / Python live runner
-  const srcDocContent = useMemo(() => {
-    if (!artifact?.code) return "";
-    return buildCodePreviewSrcDoc(artifact.code, artifact.language || artifact.type || "html");
-  }, [artifact]);
+  // Table Data Preview (XLSX, CSV)
+  const headers = previewData.headers || [];
+  const filteredRows = useMemo(() => {
+    const tableRows = previewData.rows || [];
+    if (!tableFilter.trim()) return tableRows;
+    const q = tableFilter.toLowerCase();
+    return tableRows.filter((r) =>
+      r.some((c) => String(c).toLowerCase().includes(q))
+    );
+  }, [previewData.rows, tableFilter]);
 
   if (!artifact) return null;
 
   // PPTX Presentation Slides Preview
   const slides = previewData.slides || [];
   const activeSlide = slides[currentSlideIndex] || slides[0];
-
-  // Table Data Preview (XLSX, CSV)
-  const headers = previewData.headers || [];
-  const rows = previewData.rows || [];
-  const filteredRows = useMemo(() => {
-    if (!tableFilter.trim()) return rows;
-    const q = tableFilter.toLowerCase();
-    return rows.filter((r) =>
-      r.some((c) => String(c).toLowerCase().includes(q))
-    );
-  }, [rows, tableFilter]);
 
   return (
     <aside className="chatgpt-artifact-drawer" aria-label="Artifact preview drawer">
@@ -188,7 +206,7 @@ export function ArtifactDrawer({ artifact, onClose }) {
         </div>
 
         <div className="artifact-header-actions">
-          {artifact?.code && (
+          {Boolean(runnableKind && runnableCode) && (
             <button
               type="button"
               className="artifact-action-btn"
@@ -379,14 +397,14 @@ export function ArtifactDrawer({ artifact, onClose }) {
                 </p>
               )}
             </div>
-          ) : // 5. HTML / SVG preview
-          artifact.code ? (
+          ) : // 5. HTML / SVG / React / JS / Python live preview (from CodeBlock OR persisted Artifact)
+          runnableKind && srcDocContent ? (
             <iframe
-              key={`${artifact.runNonce || ""}-${runCount}`}
+              key={`${artifact.id || artifact._id || ""}-${artifact.runNonce || ""}-${runCount}`}
               className="artifact-preview-iframe"
               title="Interactive Preview"
               srcDoc={srcDocContent}
-              sandbox="allow-scripts allow-modals allow-same-origin"
+              sandbox="allow-scripts allow-modals allow-same-origin allow-forms allow-popups"
               style={{ width: "100%", height: "100%", border: "none" }}
             />
           ) : (

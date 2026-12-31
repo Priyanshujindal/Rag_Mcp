@@ -8,10 +8,11 @@ import { getRunnableKind } from "@/lib/utils/code-runner";
  * @param {string} props.code - The code string to display
  * @param {string} [props.language] - Programming language identifier
  */
-export function CodeBlock({ code, language = "javascript" }) {
+export function CodeBlock({ code, language = "javascript", previewCode = null }) {
   const [copied, setCopied] = useState(false);
 
-  const runnableKind = getRunnableKind(language, code);
+  const effectivePreviewCode = previewCode || code;
+  const runnableKind = getRunnableKind(language, effectivePreviewCode);
   const isRunnable = runnableKind === "javascript" || runnableKind === "react" || runnableKind === "python";
 
   const handleCopy = () => {
@@ -23,7 +24,7 @@ export function CodeBlock({ code, language = "javascript" }) {
   const handlePreview = () => {
     const titles = {
       svg: "SVG Graphic Preview",
-      html: "Live HTML Preview",
+      html: "Live Website Preview",
       react: "Live React Preview",
       javascript: "Live JavaScript Runner",
       python: "Live Python Runner",
@@ -33,9 +34,10 @@ export function CodeBlock({ code, language = "javascript" }) {
       new CustomEvent("rag:open-artifact", {
         detail: {
           title: titles[runnableKind] || "Interactive Preview",
-          code,
+          code: effectivePreviewCode,
           language: language || runnableKind || "html",
           type: runnableKind || "html",
+          isLiveCodePreview: true,
           runNonce: Date.now(),
         },
       })

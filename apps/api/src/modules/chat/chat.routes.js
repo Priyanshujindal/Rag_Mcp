@@ -366,7 +366,10 @@ router.post("/", authenticate, tenantGuard, async (req, res, next) => {
       } else if (fileIntent.fileType === "xlsx" || fileIntent.fileType === "csv") {
         formatGuide =
           "\n\nImportant formatting instructions: Please output the requested tabular data as a clean, complete markdown table with clear column headers and structured data rows (| Col 1 | Col 2 |). Include realistic categories, numeric values, and a Total row where appropriate. Output clean text and numbers without wrapping cell values in markdown bold asterisks (do NOT use **Text** or **$100** inside table cells).";
-      } else if (["py", "js", "ts", "html", "css", "json", "yaml", "sql", "java", "cpp"].includes(fileIntent.fileType)) {
+      } else if (fileIntent.fileType === "html") {
+        formatGuide =
+          "\n\nImportant formatting instructions: Build a complete, responsive, visually polished single-file HTML5 website inside a single ```html code block (starting with <!DOCTYPE html> and embedding all <style> CSS and <script> JS inline inside that single HTML file—do not split CSS/JS into separate external files). The Rag_Mcp workspace renders your ```html block directly in a live interactive preview panel.";
+      } else if (["py", "js", "ts", "css", "json", "yaml", "sql", "java", "cpp"].includes(fileIntent.fileType)) {
         formatGuide = `\n\nImportant formatting instructions: Please output the complete, functional source code cleanly inside a \`\`\`${fileIntent.fileType} code block.`;
       } else if (fileIntent.fileType === "image") {
         formatGuide =
@@ -423,7 +426,7 @@ router.post("/", authenticate, tenantGuard, async (req, res, next) => {
         const tName = (t.name || "").toLowerCase();
         return (sName && sName !== "builtin system tools" && msgLower.includes(sName)) || (tName && msgLower.includes(tName));
       });
-    const shouldRunMcpLoop = mcpTools && mcpTools.length > 0 && (!fileIntent?.isFileRequest || mentionsExternalAppOrTool);
+    const shouldRunMcpLoop = mcpTools && mcpTools.length > 0 && (!fileIntent?.hasIntent || mentionsExternalAppOrTool);
 
     if (shouldRunMcpLoop) {
       const toolLoopResult = await runAgentToolLoop({
